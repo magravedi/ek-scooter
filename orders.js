@@ -1,0 +1,41 @@
+/* What can be ordered, who sells it and who wants it. Add new things here.
+   A new item also needs a drawing with the same name in DRAW, see things.js.
+   Places sit on a side (n, e, s, w) of a city cell [column, row], at a fraction f along that side. See MAP in city.js. */
+
+// steady: how strongly it stands up by itself. sway: how much turning throws it. jolt: how much bumps shake it.
+// fragile: how fast its condition drops. bits: colours of the mess when it falls.
+export const ITEMS = {
+  biryani: { name: 'Biryani handi', steady: 6.4, sway: 0.165, jolt: 0.9, fragile: .7, pay: 60, half: [.3, .24, .3], bits: ['#f2b233', '#fff3d6', '#c8462a', '#4aa33a'], fell: 'Biryani on the road. The goats say thank you.' },
+  pizza: { name: 'Pizza tower', steady: 5.9, sway: 0.17, jolt: 1, fragile: .8, pay: 70, half: [.28, .28, .28], bits: ['#e8b26a', '#d8342a', '#ffd35c', '#4aa33a'], fell: 'Extra topping: road dust.' },
+  dabba: { name: 'Dabba tower', steady: 5.4, sway: 0.16, jolt: 1.1, fragile: .6, pay: 80, half: [.2, .4, .2], bits: ['#c9d2d8', '#f2b233', '#fff3d6', '#4aa33a'], fell: 'Forty lunches, one road.' },
+  eggs: { name: 'Egg trays', steady: 5.8, sway: 0.16, jolt: 1.5, fragile: 1.7, pay: 90, half: [.28, .22, .28], bits: ['#fff6e6', '#ffc21c', '#f3dcc0', '#ffc21c'], fell: 'Omelette. Very large omelette.' },
+  cake: { name: 'Birthday cake', steady: 5.3, sway: 0.16, jolt: 1.4, fragile: 1.4, pay: 110, half: [.27, .32, .27], bits: ['#ff8fc0', '#fff6e6', '#8a4a2a', '#e8257a'], fell: 'Happy birthday to the pothole.' },
+  fish: { name: 'Goldfish bowl', steady: 5.1, sway: 0.165, jolt: 1.4, fragile: 1.2, pay: 130, half: [.28, .28, .28], bits: ['#8fdcff', '#8fdcff', '#ff8a1c', '#d8f6ff'], fell: 'The fish is fine. Chotu caught it in his helmet.' },
+};
+export const FIRST_ITEMS = ['biryani', 'pizza', 'dabba', 'eggs', 'cake', 'fish']; // the first six orders, then random
+
+export const SHOPS = {
+  biryani: { name: 'Nawab Biryani', cell: [1, 2], side: 'e', f: .5, colors: ['#1f7a46', '#ffe27a'], goods: ['#b06a3a', '#e8251a', '#f2b233'] },
+  pizza: { name: 'Sharma Pizza', cell: [2, 1], side: 's', f: .5, colors: ['#d8342a', '#fff6dc'], goods: ['#e8b26a', '#fff6dc', '#d8342a'] },
+  dabba: { name: 'Dabba House', cell: [2, 3], side: 'e', f: .2, colors: ['#2d56b3', '#ffffff'], goods: ['#c9d2d8', '#dfe6ea', '#a9b4bc'] },
+  eggs: { name: 'Anda Point', cell: [1, 3], side: 'n', f: .8, colors: ['#ffc21c', '#2b1230'], goods: ['#fff6e6', '#f3dcc0', '#fff6e6'] },
+  cake: { name: 'Meethi Bakery', cell: [3, 2], side: 'w', f: .5, colors: ['#e8257a', '#fff6dc'], goods: ['#ff8fc0', '#fff6e6', '#8a4a2a'] },
+  fish: { name: 'Rangeen Machhli', cell: [3, 1], side: 's', f: .7, colors: ['#00837f', '#ffe27a'], goods: ['#8fdcff', '#ff8a1c', '#5cc4f5'] },
+};
+
+// look: how the person is dressed, see rider() in things.js. gate: the building behind them, [style, width, sign].
+export const CUSTOMERS = [
+  { name: 'Iyer Aunty', look: ['#c2185b', '#7a1f6b', { skirt: '#ffc21c', bun: true }], gate: ['house', 10, 'Iyer Niwas'], where: 'Lake Road', cell: [4, 0], side: 'w', f: .5, thanks: ['Good boys. Now go home and study.', 'Four of you? For this?'] },
+  { name: 'Gupta ji', look: ['#fff6dc', '#fff6dc', { mo: true }], gate: ['house', 10, 'Gupta Bhavan'], where: 'Purani Colony', cell: [1, 0], side: 's', f: .4, thanks: ['Discount milega?', 'I will tell your fathers. Good work.'] },
+  { name: 'Pandit ji', look: ['#ff8a1c', '#fff6dc', {}], where: 'the temple', cell: [0, 2], side: 'e', f: .5, thanks: ['Bhagwan bhala kare.', 'Blessings for all four. And the scooter.'] },
+  { name: 'Cricket team', look: ['#3fb1cf', '#fff', { cap: '#2d56b3' }], where: 'the maidan', cell: [3, 3], side: 'n', f: .3, thanks: ['Drinks break! Drinks break!', 'Can one of you bowl?'] },
+  { name: 'Hostel boys', look: ['#4aa33a', '#4a4456', { cap: '#e8257a' }], gate: ['block', 20, 'Boys Hostel'], where: 'Boys Hostel', cell: [0, 4], side: 'n', f: .6, thanks: ['We ordered this last week.', 'Bhai, pay you next month?'] },
+  { name: 'Fatima Aapa', look: ['#00837f', '#00837f', { skirt: '#bfe6ea', bun: true }], gate: ['house', 10, 'Fatima Manzil'], where: 'Phool Gali', cell: [0, 1], side: 'e', f: .5, thanks: ['Sit, sit, have some chai.', 'You all look thin. Eat something.'] },
+  { name: 'The bride', look: ['#d11a3f', '#d11a3f', { skirt: '#ffc21c', bun: true }], where: 'the wedding tent', cell: [4, 3], side: 's', f: .75, thanks: ['You saved the wedding!', 'Now quickly, dance!'] },
+  { name: "D'Souza Uncle", look: ['#fff6dc', '#8a5a2c', { mo: true, cap: '#8a5a2c' }], gate: ['house', 10, "D'Souza Villa"], where: 'Station Road', cell: [2, 4], side: 'n', f: .5, thanks: ['In my time we carried two fridges.', 'Very good, very good, men.'] },
+  { name: 'Dr Mehta', look: ['#ffffff', '#4a4456', {}], gate: ['office', 13, 'City Clinic'], where: 'the clinic', cell: [4, 2], side: 'w', f: .5, thanks: ['Anyone hurt? No? Pity.', 'Helmets, boys. All four next time.'] },
+  { name: 'Kapoor family', look: ['#7a3fb0', '#4a4456', {}], gate: ['house', 10, 'Kapoor House'], where: 'New Colony', cell: [4, 4], side: 'w', f: .5, thanks: ['Beta, take off your shoes.', 'Put it there. No, there. No.'] },
+  { name: 'Boat club', look: ['#2d56b3', '#fff6dc', { cap: '#fff' }], where: 'the lake', cell: [2, 0], side: 's', f: .35, thanks: ['Free boat ride next time!', 'It floats? Very good.'] },
+  { name: 'Inspector Rathore', look: ['#c49a5a', '#a87c40', { mo: true, cap: '#8a5a2c' }], gate: ['office', 13, 'Police Thana'], where: 'the thana', cell: [4, 1], side: 'w', f: .5, thanks: ['Four on one scooter? I saw nothing.', 'Licence? Leave it. I am hungry.'] },
+  { name: 'Principal madam', look: ['#7a1f6b', '#2d56b3', { skirt: '#ffd35c', bun: true }], gate: ['block', 24, 'Sarkari School'], where: 'the school', cell: [1, 4], side: 'n', f: .5, thanks: ['You four! I remember you four.', 'Late again. But I will allow it.'] },
+];

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>Character viewer</title>
+<!-- Shows a character with the same 3D engine and lights as the game. Open through a local server: blender/viewer.html?who=raju&face=calm&turn=30 -->
+<style>html,body{margin:0;height:100%;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { friend, pose } from '../friends.js';
+const q = new URLSearchParams(location.search), who = q.get('who') || 'raju';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio); renderer.shadowMap.enabled = true; document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .1, 100);
+scene.background = new THREE.Color('#a9dfdc');
+// Same lights as game.js
+scene.add(new THREE.HemisphereLight('#dff4ff', '#c98a5a', 1.9));
+const sun = new THREE.DirectionalLight('#fff0c8', 3.1);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0012; sun.shadow.normalBias = .02;
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 110 });
+scene.add(sun, sun.target);
+const box = (c, x, y, z, sx, sy, sz, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = m.receiveShadow = true; scene.add(m); };
+const body = '#00a39b', dark = '#22202b';
+box(body, 0, .36, -.35, .46, .1, .95); box(body, 0, .72, -.86, .5, .8, .1, -.18); box(body, 0, .56, .62, .5, .48, 1.15); box(dark, 0, .85, .45, .4, .12, 1.35); box(dark, 0, 1.12, -.92, .74, .06, .06);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: '#d8a878' })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const g = friend((await new GLTFLoader().loadAsync(`../models/${who}.glb`)).scene, { grip: [.3, 1.17, -.93] }), seat = { raju: [0, 1.25, -.08] }[who] || [0, 1.28, 0];
+g.position.set(...seat); scene.add(g);
+window.view = (face, turn, up, dist, look, fov = 30, steer = 0, back = false, speed = 11, crash = false) => {
+  g.held = 0; for (let i = 0; i < 90; i++) pose(g, { dt: 1 / 60, time: 2 + i / 60, mood: face, steer, speed, air: 0, crash, look: back });
+  const a = turn * Math.PI / 180, t = new THREE.Vector3(seat[0] + look[0], seat[1] + look[1], seat[2] + look[2]);
+  cam.position.set(t.x + Math.sin(a) * dist, t.y + up, t.z - Math.cos(a) * dist); cam.lookAt(t); cam.fov = fov;
+  const k = a + .7; sun.target.position.copy(t); sun.position.set(t.x + Math.sin(k) * 24, t.y + 34, t.z - Math.cos(k) * 24);
+  renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.render(scene, cam);
+  return renderer.info.render;
+};
+view(q.get('face') || 'calm', +(q.get('turn') || 30), .4, 3.6, [0, 0, -.1]);
+window.ready = true;
+</script>

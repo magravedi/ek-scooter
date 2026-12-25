@@ -1,0 +1,37 @@
+# Art plan
+
+Agreed direction: **rich cartoon, not realistic.** Bright small-town India, chunky shapes, big expressions. Crashes must stay funny, so nobody looks hurt: no blood, no injuries, animals always walk away.
+
+## Order of work
+Finish one step, let the owner play it, then go on.
+
+1. **Friends** (Chotu, Raju, Pinky, Bunty)
+   - Four distinct silhouettes: small, helmeted, long plait, big.
+   - Faces for calm, worried, screaming, dazed. Switch on load lean, jumps and crash.
+   - Loose clothes, hair and dupatta that move with speed.
+2. **Crash**
+   - Floppier bodies with separate arms and legs.
+   - Each delivery breaks in its own way: rice everywhere, rolling eggs, cake on faces, a hopping goldfish.
+   - Better slow motion. Keep retry to one tap.
+3. **City** (the open town exists since 25 Dec 2026, code-made shapes)
+   - Textures on walls, shutters and road. Posters, hanging wires, deeper potholes, dust, evening light.
+4. **Autos and animals**
+   - Blender models with turning wheels, walking legs, tails and ears.
+
+## Budgets, so it still opens fast from a link
+- Whole game under 8 MB download, first play under 5 MB.
+- Friends up to 6,000 triangles each (raised from 4,000 on 25 Dec 2026, agreed for Raju's rounder shapes, check on a real phone), autos and cows 3,000, goats 1,500, deliveries and scooter 3,000 each.
+- Under 150 draw calls and 200,000 triangles on screen (now up to about 75 and 170,000 on a phone screen, shadows included, so new models must replace old ones, not add to them).
+- Textures 1024 px or smaller, shared between objects.
+- These are starting targets. Check frame rate on a real mid-range Android phone, aim for 50+ fps.
+
+## Blender to game
+- Write each model as a Blender Python script in `blender/`, run with `blender --background --python blender/<name>.py`, export `.glb` to `models/`. Keep the scripts so models can be regenerated.
+- Units in metres, origin where the current code model has it, front facing -z in the game.
+- The game uses ES modules with an import map (`three` 0.160.0 and `three/addons/`), so it needs a local server and does not open by double-click.
+- Keep the code-made models as a fallback until each replacement works.
+- Keep `half` sizes and the `SHAPE` circles in `game.js` matched to the new models, then run `tests/drive.py`.
+- Only use downloaded assets whose licence allows commercial use. List each one in `CREDITS.md`.
+
+## If realism comes up again
+Make the same crash in both styles, show both clips to 10 people, and let the result decide.
