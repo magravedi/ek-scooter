@@ -125,8 +125,19 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
   <button class="go" id="mapback">Back to riding</button>
 </section>
 
-<script>addEventListener('error',()=>{if(!window.EK)document.getElementById('play').textContent='This browser cannot open the game. Try Chrome.'})</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="game.js" onerror="document.getElementById('play').textContent=location.protocol=='file:'?'Open with the game link, not by double-click':'Loading failed. Reload the page.'"></script>
+<script type="module">
+// Browsers keep saved copies for minutes. Ask for newer files first, so the link never shows an old game or a mix of old and new.
+const say = t => { if (!window.EK) document.getElementById('play').textContent = t; }, fresh = f => fetch(f, { cache: 'no-cache' }).catch(() => {});
+addEventListener('error', () => say('This browser cannot open the game. Try Chrome.'));
+if (location.protocol == 'file:') say('Open with the game link, not by double-click');
+else {
+  const wait = new Promise(r => setTimeout(r, 4000)), page = fresh(location.pathname), files = ['game', 'city', 'things', 'orders', 'kit', 'friends'].map(f => fresh(f + '.js'));
+  const newer = new Date((await Promise.race([page, wait]))?.headers.get('last-modified') || 0), mine = new Date(document.lastModified);
+  let again = false; try { again = newer - mine > 1500 && sessionStorage.getItem('ek-fresh') != +newer; if (again) sessionStorage.setItem('ek-fresh', +newer); } catch {}
+  if (again) location.reload();
+  else { await Promise.race([Promise.all(files), wait]); import('./game.js').catch(e => { console.error(e); say('Loading failed. Reload the page.'); }); }
+}
+</script>
 </body>
 </html>

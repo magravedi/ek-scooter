@@ -35,6 +35,7 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - Repo: `magravedi/ek-scooter` on GitHub, public, main branch `main`. Everyone can read it, so never commit names, email addresses, passwords or keys.
 - Web link: https://magravedi.github.io/ek-scooter/ (GitHub Pages, from `main`). It updates by itself a few minutes after a push to `main`. The first version is at `/old-street/`.
 - The owner usually works from a phone and shares this link, so keep `main` playable: run the tests first, then push. After a push, check that the link loads the new version.
+- Browsers keep saved copies for about 10 minutes. The script at the end of `index.html` asks for newer files each time the game opens. A new `.js` file must be added to its list.
 - `.nojekyll` must stay, it makes GitHub serve the files as they are.
 
 ## Where to change things
