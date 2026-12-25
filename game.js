@@ -484,17 +484,20 @@ function drawMini() {
   const n = [c + Math.sin(a) * (c - 8 * DPR), c - Math.cos(a) * (c - 8 * DPR)]; g.fillStyle = '#2b1230'; g.beginPath(); g.arc(...n, 7 * DPR, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `800 ${10 * DPR}px "Baloo 2",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', n[0], n[1] + DPR);
   wedge(g, c, c, 8 * DPR, G.h + a);
 }
-function drawAtlas() {
-  const c = $('big'), s = Math.round(c.clientWidth * DPR); if (!s) return; c.width = c.height = s; const g = c.getContext('2d'), crop = 2 * (HALF + 24), z = s / crop, k = (x, y) => [(x + crop / 2) * z, (y + crop / 2) * z], u = s / 380;
+function drawAtlas(c = $('big'), small) { // small: the little picture on the start screen, without names
+  const s = Math.round(c.clientWidth * DPR); if (!s) return; c.width = c.height = s; const g = c.getContext('2d'), crop = 2 * (HALF + 24), z = s / crop, k = (x, y) => [(x + crop / 2) * z, (y + crop / 2) * z], u = s / 380;
   g.drawImage(picture, (city.SPAN - crop) / 2 * city.PIC, (city.SPAN - crop) / 2 * city.PIC, crop * city.PIC, crop * city.PIC, 0, 0, s, s);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   const t = goal(); if (t) { trace(g, k); g.strokeStyle = '#2b1230'; g.lineWidth = 8 * u; g.stroke(); g.strokeStyle = G.job.phase == 'fetch' ? '#ffc21c' : '#ff4f9a'; g.lineWidth = 4.6 * u; g.stroke(); }
-  g.font = `700 ${12.5 * u}px "Baloo 2",sans-serif`; for (const [name, cx, cy] of city.LABELS) { const [x, y] = k(...warp(...city.cellMid(cx, cy))); g.strokeStyle = '#fff6dc'; g.lineWidth = 3.4 * u; name.split(' ').forEach((w, i, l) => { const q = y + (i - (l.length - 1) / 2) * 12 * u; g.strokeText(w, x, q); g.fillStyle = '#2b1230'; g.fillText(w, x, q); }); }
-  for (const i in SHOPS) { const p = city.shopSpot(i), [x, y] = k(p.sx, p.sz), r = 11 * u; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fff6dc'; g.fill(); g.clip(); if (thumbs[i]) g.drawImage(thumbs[i], x - r, y - r, 2 * r, 2 * r); g.restore(); g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = '#2b1230'; g.lineWidth = 2 * u; g.stroke(); }
+  g.font = `700 ${12.5 * u}px "Baloo 2",sans-serif`; if (!small) for (const [name, cx, cy] of city.LABELS) { const [x, y] = k(...warp(...city.cellMid(cx, cy))); g.strokeStyle = '#fff6dc'; g.lineWidth = 3.4 * u; name.split(' ').forEach((w, i, l) => { const q = y + (i - (l.length - 1) / 2) * 12 * u; g.strokeText(w, x, q); g.fillStyle = '#2b1230'; g.fillText(w, x, q); }); }
+  for (const i in SHOPS) { const p = city.shopSpot(i), [x, y] = k(p.sx, p.sz), r = (small ? 27 : 11) * u; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fff6dc'; g.fill(); g.clip(); if (thumbs[i]) g.drawImage(thumbs[i], x - r, y - r, 2 * r, 2 * r); g.restore(); g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = '#2b1230'; g.lineWidth = 2 * u; g.stroke(); }
   if (t) { const [x, y] = k(t.x, t.z); if (G.job.phase == 'carry') dot(g, x, y, 10 * u, '#ff4f9a', '★'); else { g.beginPath(); g.arc(x, y, 14 * u, 0, 7); g.strokeStyle = '#ffc21c'; g.lineWidth = 4 * u; g.stroke(); } }
-  wedge(g, ...k(G.x, G.z), 11 * u, G.h);
+  if (!small) wedge(g, ...k(G.x, G.z), 11 * u, G.h);
 }
-function bigMap(on) { if (on && G.mode != 'ride') return; stopped = on; $('atlas').hidden = !on; $('hud').hidden = on; if (on) drawAtlas(); hum(); }
+function bigMap(on) { // also opens from the start screen
+  const menu = G.mode == 'menu'; if (on && G.mode != 'ride' && !menu) return;
+  stopped = on; $('atlas').hidden = !on; $(menu ? 'start' : 'hud').hidden = on; $('mapback').textContent = menu ? 'Back' : 'Back to riding'; if (on) drawAtlas(); hum();
+}
 
 /* ---------- Screens ---------- */
 let stopped = false, msgT, noteT;
@@ -528,7 +531,7 @@ function again() { const j = G.job; audioOn(); hideAll(); if (!j) return start()
 function other() { hideAll(); const at = backOnRoad(); reset(at); turn++; newJob(); }
 function skip() { if (G.job?.phase != 'fetch' || G.hold > 0) return; turn++; newJob(); say('New order!'); }
 function pause(on) { if (G.mode != 'ride' && on) return; stopped = on; $('paused').hidden = !on; $('hud').hidden = on || G.mode != 'ride'; hum(); }
-$('play').onclick = start; $('again').onclick = again; $('other').onclick = other; $('skip').onclick = e => { e.currentTarget.blur(); skip(); }; $('pause').onclick = () => pause(true); $('resume').onclick = () => pause(false); mini.onclick = () => bigMap(true); $('mapback').onclick = () => bigMap(false);
+$('play').onclick = start; $('again').onclick = again; $('other').onclick = other; $('skip').onclick = e => { e.currentTarget.blur(); skip(); }; $('pause').onclick = () => pause(true); $('resume').onclick = () => pause(false); mini.onclick = () => bigMap(true); $('mapback').onclick = () => bigMap(false); $('seemap').onclick = $('peek').onclick = () => bigMap(true);
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound: off' : 'Sound: on'; };
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode == 'ride' && !stopped) pause(true); });
 
@@ -572,7 +575,7 @@ function takeThumbs() { // little pictures of the food for the cards and the map
 const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = v; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, get G() { return G; }, manual: false };
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
-  callFolk(); picture = city.mapPicture(); takeThumbs();
+  callFolk(); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });
   Object.assign(G, { x: START.x, z: START.z, h: START.h, cy: START.h, st: 0, vy: 0, bodies: [] }); mount(); G.mode = 'menu';
   await Promise.race([loading, new Promise(r => setTimeout(r, 8000))]); // wait for the characters, but never more than 8 seconds
   if (G.mode == 'menu') mount(); b.disabled = false; b.textContent = save.done ? 'Back to work' : 'Start work';
