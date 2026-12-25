@@ -52,6 +52,13 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 #cop{position:absolute;top:calc(27% + 46px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:6px 16px;border-radius:13px;border:3px solid #fff;color:#fff;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;background:#b51224;animation:cop .5s steps(2,jump-none) infinite}@keyframes cop{to{background:#1f49c4}}
 #msg{position:absolute;top:27%;left:0;right:0;text-align:center;font:400 34px/1 Modak,"Baloo 2",sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;opacity:0;transition:opacity .15s}
 #msg.on{opacity:1}
+#hud.bang>:not(#msg){visibility:hidden}
+#boom{position:fixed;left:50%;top:7%;width:min(330px,84vw);aspect-ratio:22/16;margin-left:calc(min(330px,84vw)/-2);display:none;place-items:center;pointer-events:none}
+#boom svg{position:absolute;inset:0;width:100%;height:100%;stroke-linejoin:round}#boom path{fill:var(--sun);stroke:var(--ink);stroke-width:5}#boom path+path{fill:#fff6dc;stroke:none}
+#word{position:relative;font:400 min(82px,20vw)/1.25 Modak,"Baloo 2",sans-serif;color:var(--pink);-webkit-text-stroke:5px var(--ink);paint-order:stroke fill}
+#boom.on{display:grid;animation:boom 1.25s linear both}@keyframes boom{0%{transform:scale(.2) rotate(-14deg)}9%{transform:scale(1.18) rotate(-4deg)}16%{transform:scale(.96) rotate(-7deg)}22%,78%{transform:scale(1) rotate(-6deg);opacity:1}100%{transform:scale(1.12) rotate(-6deg);opacity:0}}
+@media (max-height:460px){#boom{top:2%;width:210px;margin-left:-105px}#word{font-size:46px}}
+#end.new{pointer-events:none}
 #note{position:absolute;top:138px;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 20px));display:grid;grid-template-columns:54px minmax(0,1fr);gap:1px 11px;align-items:center;background:var(--paper);border:3px solid var(--ink);border-radius:16px;padding:7px 12px 7px 8px;line-height:1.2}
 #note img{grid-row:1/5;width:54px;height:54px;border-radius:12px;background:#ffe3a3}
 #nwho{font-weight:800;font-size:18px}#nstars{font-size:20px;line-height:1;color:#b86a00;letter-spacing:2px}#npay{font-size:13.5px}
@@ -87,6 +94,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
   <div id="acts"><button id="horn"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 8v6h4l8 5V3L7 8zM19 7.500q3 3.500 0 7M22 4q5.500 7 0 14"/></svg>Horn</button><button id="brake"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M8.500 2.500h9l6 6v7l-6 6h-9l-6-6v-7zM8 12h10"/></svg>Brake</button><button id="gas"><svg viewBox="0 0 34 30" aria-hidden="true"><path d="M7 15L17 5l10 10M7 26l10-10 10 10"/></svg>Gas</button></div>
   <button id="do" hidden></button>
 </div>
+<div id="boom" aria-hidden="true"><svg viewBox="-110 -80 220 160"><path/><path/></svg><b id="word" lang="hi"></b></div>
 
 <style>
 .sheet{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;padding:26px 16px 22px;overflow:auto}
@@ -104,7 +112,9 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 .intro{display:grid;grid-template-columns:124px minmax(0,1fr);gap:13px;align-items:center;text-align:left;margin-bottom:11px}
 #peek{width:124px;height:124px;border-radius:14px;border:3px solid var(--ink);background:#b9cf8a;display:block;cursor:pointer}
 #start .intro p{margin:0}#start .intro .big{line-height:1.2;margin-bottom:4px}
-#epic{width:76px;height:76px;border-radius:14px;background:#ffe3a3;margin-bottom:6px}
+#epic{width:64px;height:64px;border-radius:14px;background:#ffe3a3;display:block}
+.what{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center;text-align:left;margin-bottom:10px}.what p{margin:0;line-height:1.2}#erank{font-size:14px;margin-top:3px}
+#end .card{padding:11px 13px 13px}#end .nums{margin-bottom:10px}#end .duo{display:grid;grid-template-columns:1fr 1fr;gap:9px}#end .go{grid-column:1/-1}#end .alt{margin-top:0;font-size:16px;line-height:1.15}
 #atlas{justify-content:center;gap:12px;background:#2b1230;padding:12px}
 #big{width:min(94vw,calc(100vh - 96px),760px);width:min(94vw,calc(100dvh - 96px),760px);aspect-ratio:1;border-radius:18px;border:4px solid var(--sun);background:#b9cf8a}
 #atlas .go{width:min(320px,94vw)}#maphelp{margin:0;color:#fff6dc;font-weight:700}
@@ -119,7 +129,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 .buy{min-height:48px;border-radius:12px;background:var(--sun);font-weight:800;font-size:17px}.buy.on{background:var(--teal);color:#fff}.buy:disabled:not(.on){background:#e9e0cb;color:#6b5a6e}
 .paints{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.paints .buy{display:grid;justify-items:center;gap:3px;padding:8px 4px 6px;font-size:14px;line-height:1.1}.paints i{width:36px;height:36px;border-radius:50%;border:3px solid var(--ink)}
 @media(min-aspect-ratio:1/1){#garage{left:auto;top:0;height:auto;width:min(48%,460px);border-width:0 0 0 4px;border-radius:24px 0 0 24px}}
-@media(max-height:460px){.sheet{padding:12px 16px}.sheet h1{font-size:44px}.sheet h1 br{display:none}#epic{display:none}#start .card{width:min(680px,100%);padding:8px 14px 12px}#start .card p{margin:0 0 6px}#start .card ul{grid-template-columns:1fr 1fr 1fr;gap:4px 14px;font-size:14px;line-height:1.2;margin-bottom:8px}.intro{grid-template-columns:78px minmax(0,1fr);margin-bottom:6px}#peek{width:78px;height:78px}.duo{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.duo .alt{margin:0}#end .card{width:min(620px,100%)}#end .duo button{font-size:17px;padding:0 8px}#end .card{padding:8px 14px 10px}.go{min-height:48px}}
+@media(max-height:460px){.sheet{padding:12px 16px}.sheet h1{font-size:44px}.sheet h1 br{display:none}#epic{display:none}#start .card{width:min(680px,100%);padding:8px 14px 12px}#start .card p{margin:0 0 6px}#start .card ul{grid-template-columns:1fr 1fr 1fr;gap:4px 14px;font-size:14px;line-height:1.2;margin-bottom:8px}.intro{grid-template-columns:78px minmax(0,1fr);margin-bottom:6px}#peek{width:78px;height:78px}.duo{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.duo .alt{margin:0}#end{align-items:flex-end}#end h2{align-self:flex-start;font-size:44px;text-align:left}#end .card{width:min(350px,48%);padding:8px 12px 10px}#end .what{grid-template-columns:48px minmax(0,1fr);margin-bottom:7px}#end #epic{display:block;width:48px;height:48px}#end .big{font-size:16px}#end .nums{margin-bottom:7px}#end .duo{grid-auto-flow:row;gap:7px}#end .duo button{font-size:15px;padding:0 8px}.go{min-height:48px}}
 </style>
 <section class="sheet" id="start">
   <h1>Ek Scooter, <br>Chaar Log</h1>
@@ -127,7 +137,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
     <div class="intro"><canvas id="peek" role="button" tabindex="0" aria-label="See the city map"></canvas><div><p class="big">Four friends, one scooter, one whole city to feed.</p><p id="rank">Ride anywhere. 6 shops, 13 customers.</p></div></div>
     <ul>
       <li><b>Follow the arrow</b> to the shop, stop in the circle, then deliver.</li>
-      <li><b>Steer</b> with the left stick or the arrow keys. Push it up to go faster, pull it down to brake.</li>
+      <li><b>Stick up</b> to ride, down to brake, sideways to steer. Or use the arrow keys.</li>
       <li><b>Food tipping left?</b> Steer left to catch it.</li>
     </ul>
     <div class="duo"><button class="go" id="play" disabled>Building the city</button><button class="alt" id="seemap" disabled>See the city map</button><button class="alt" id="garage1" hidden>Garage</button></div>
@@ -136,8 +146,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 <section class="sheet" id="end" hidden>
   <h2 id="etitle"></h2>
   <div class="card">
-    <img id="epic" alt="">
-    <p class="big" id="ewhy"></p><p id="erank"></p>
+    <div class="what"><img id="epic" alt=""><div><p class="big" id="ewhy"></p><p id="erank"></p></div></div>
     <div class="nums"><div><b id="edone"></b>deliveries</div><div><b id="ecash"></b>earned</div><div><b id="etotal"></b>saved up</div></div>
     <div class="duo"><button class="go" id="again">Try again</button><button class="alt" id="other">Take another order</button><button class="alt" id="garage2">Garage</button></div>
   </div>
@@ -160,6 +169,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
   <button class="go" id="mapback">Back to riding</button>
 </section>
 
+<script>{ const s = k => 'M' + Array.from({ length: 28 }, (_, i) => { const a = i / 28 * Math.PI * 2, r = (i % 2 ? .7 : .94 + .06 * Math.sin(i * 5)) * k; return (Math.cos(a) * 104 * r).toFixed(1) + ' ' + (Math.sin(a) * 75 * r).toFixed(1); }).join('L') + 'Z', p = document.querySelectorAll('#boom path'); p[0].setAttribute('d', s(1)); p[1].setAttribute('d', s(.82)); }</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 // Browsers keep saved copies for minutes. Ask for newer files first, so the link never shows an old game or a mix of old and new.
@@ -167,7 +177,7 @@ const say = t => { if (!window.EK) document.getElementById('play').textContent =
 addEventListener('error', () => say('This browser cannot open the game. Try Chrome.'));
 if (location.protocol == 'file:') say('Open with the game link, not by double-click');
 else {
-  const wait = new Promise(r => setTimeout(r, 4000)), page = fresh(location.pathname), files = ['game', 'city', 'things', 'orders', 'kit', 'friends', 'sky'].map(f => fresh(f + '.js'));
+  const wait = new Promise(r => setTimeout(r, 4000)), page = fresh(location.pathname), files = ['game', 'city', 'things', 'orders', 'kit', 'friends', 'sky', 'crash', 'scooter'].map(f => fresh(f + '.js'));
   const newer = new Date((await Promise.race([page, wait]))?.headers.get('last-modified') || 0), mine = new Date(document.lastModified);
   let again = false; try { again = newer - mine > 1500 && sessionStorage.getItem('ek-fresh') != +newer; if (again) sessionStorage.setItem('ek-fresh', +newer); } catch {}
   if (again) location.reload();
