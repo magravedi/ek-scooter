@@ -5,7 +5,7 @@ Agreed direction: **rich cartoon, not realistic.** Bright small-town India, chun
 ## Order of work
 Finish one step, let the owner play it, then go on.
 
-1. **Friends** (Chotu, Raju, Pinky, Bunty)
+1. **Friends** (Chotu, Raju, Pinky, Bunty). Models done on 26 Dec 2026, waiting for the owner's verdict.
    - Four distinct silhouettes: small, helmeted, long plait, big.
    - Faces for calm, worried, screaming, dazed. Switch on load lean, jumps and crash.
    - Loose clothes, hair and dupatta that move with speed.
@@ -20,8 +20,8 @@ Finish one step, let the owner play it, then go on.
 
 ## Budgets, so it still opens fast from a link
 - Whole game under 8 MB download, first play under 5 MB.
-- Friends up to 6,000 triangles each (raised from 4,000 on 25 Dec 2026, agreed for Raju's rounder shapes, check on a real phone), autos and cows 3,000, goats 1,500, deliveries and scooter 3,000 each.
-- Under 150 draw calls and 200,000 triangles on screen (now up to about 75 and 170,000 on a phone screen, shadows included, so new models must replace old ones, not add to them).
+- Friends up to 6,000 triangles each (raised from 4,000 on 25 Dec 2026, agreed for Raju's rounder shapes, check on a real phone. Now 5,100 to 6,000 each, four files, 2.5 MB together), autos and cows 3,000, goats 1,500, deliveries and scooter 3,000 each.
+- Under 150 draw calls and 200,000 triangles on screen (now up to about 90 and 196,000 on a phone screen, shadows included, so new models must replace old ones, not add to them).
 - Textures 1024 px or smaller, shared between objects. The sheet with all signs is 1024 x 2048.
 - These are starting targets. Check frame rate on a real mid-range Android phone, aim for 50+ fps.
 

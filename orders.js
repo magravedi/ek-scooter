@@ -11,7 +11,7 @@ export const ITEMS = {
   dabba: { name: 'Dabba tower', steady: 5.4, sway: 0.16, jolt: 1.1, fragile: .6, pay: 80, half: [.2, .4, .2], bits: ['#c9d2d8', '#f2b233', '#fff3d6', '#4aa33a'], fell: 'Forty lunches, one road.' },
   eggs: { name: 'Egg trays', steady: 5.8, sway: 0.16, jolt: 1.5, fragile: 1.7, pay: 90, half: [.28, .22, .28], bits: ['#fff6e6', '#ffc21c', '#f3dcc0', '#ffc21c'], fell: 'Omelette. Very large omelette.' },
   cake: { name: 'Birthday cake', steady: 5.3, sway: 0.16, jolt: 1.4, fragile: 1.4, pay: 110, half: [.27, .32, .27], bits: ['#ff8fc0', '#fff6e6', '#8a4a2a', '#e8257a'], fell: 'Happy birthday to the pothole.' },
-  fish: { name: 'Goldfish bowl', steady: 5.1, sway: 0.165, jolt: 1.4, fragile: 1.2, pay: 130, half: [.28, .28, .28], bits: ['#8fdcff', '#8fdcff', '#ff8a1c', '#d8f6ff'], fell: 'The fish is fine. Chotu caught it in his helmet.' },
+  fish: { name: 'Goldfish bowl', steady: 5.1, sway: 0.165, jolt: 1.4, fragile: 1.2, pay: 130, half: [.28, .28, .28], bits: ['#8fdcff', '#8fdcff', '#ff8a1c', '#d8f6ff'], fell: 'The fish is fine. Chotu caught it in his cooking pot.' },
 };
 export const FIRST_ITEMS = ['biryani', 'pizza', 'dabba', 'eggs', 'cake', 'fish']; // the first six orders, then random
 

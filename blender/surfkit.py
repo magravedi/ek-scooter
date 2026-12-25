@@ -497,9 +497,10 @@ class Character:
             p.tris = sum(len(q) - 2 for q in F)
             made[p.name] = ob
         faces = [p.tris for p in self.parts.values() if p.name.startswith('face_')]
-        rest = sum(p.tris for p in self.parts.values()) - sum(faces)
+        spare = sum(p.tris for p in self.parts.values() if p.name.startswith('walk'))  # legs that only show when nobody sits
+        rest = sum(p.tris for p in self.parts.values()) - sum(faces) - spare
         print('  ' + ', '.join(f'{p.name} {p.tris}' for p in self.parts.values()))
-        print(f'{self.name}: {rest + max(faces)} triangles on screen at once (limit 6000), {rest + sum(faces)} in the file, {1000 / self.scale:.1f} mm per texture dot')
+        print(f'{self.name}: {rest + max(faces)} triangles on screen at once (limit 6000), {rest + sum(faces) + spare} in the file, {1000 / self.scale:.1f} mm per texture dot')
         return made
 
     def export(self, path):

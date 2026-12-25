@@ -2,8 +2,7 @@
    Order: tuning, scene, crew, street life, orders, riding, crash, drawing, camera, sound, input, map, screens, loop.
    The city is in city.js, the orders in orders.js, models in things.js, Blender characters in friends.js. */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { friend, pose } from './friends.js';
+import { FRIENDS, loadFriend, friend, pose, push as shove } from './friends.js';
 import { Build, clamp, lerp, ease, turnTo, rng, pick, air } from './kit.js';
 import * as city from './city.js';
 import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS } from './orders.js';
@@ -61,26 +60,28 @@ const sky = makeSky(scene, sun, soft, hills); let day = DAY_START, birds = null;
 /* ---------- The scooter and its crew ---------- */
 const rig = new THREE.Group(), bike = new THREE.Group(), cargo = new THREE.Group(), scooter = scooterMesh();
 const crew = [
-  { name: 'Chotu', m: rider('#ffc21c', '#7a1f6b', '#1f1722', { size: .72, stand: true, arms: 1.9 }), at: [0, 1.1, -.62] },
-  { name: 'Raju', m: rider('#e8257a', '#2d56b3', '#1f1722', { helmet: '#ff8a1c', arms: 1.3 }), at: [0, 1.25, -.08] },
-  { name: 'Pinky', m: rider('#7a3fb0', '#ffc21c', '#1f1722', { plait: true, arms: 1.35 }), at: [0, 1.28, .4] },
-  { name: 'Bunty', m: rider('#3f9142', '#5a4034', '#1f1722', { size: 1.12, arms: -1.1 }), at: [0, 1.32, .88] },
+  { name: 'Chotu', m: rider('#ffc21c', '#7a1f6b', '#1f1722', { size: .72, stand: true, arms: 1.9 }) },
+  { name: 'Raju', m: rider('#e8257a', '#2d56b3', '#1f1722', { helmet: '#ff8a1c', arms: 1.3 }) },
+  { name: 'Pinky', m: rider('#7a3fb0', '#ffc21c', '#1f1722', { plait: true, arms: 1.35 }) },
+  { name: 'Bunty', m: rider('#3f9142', '#5a4034', '#1f1722', { size: 1.12, arms: -1.1 }) },
 ];
-// Blender characters, see friends.js. The code-made rider above stays in place if a file does not load.
-const loading = new GLTFLoader().loadAsync('models/raju.glb').then(f => { crew[1].next = friend(f.scene, { grip: [.3, 1.17, -.93] }); }).catch(e => console.warn('Raju model did not load, using the simple one.', e));
+let pusher = rider('#3f9142', '#5a4034', '#1f1722', { size: 1.12, stand: true, arms: 1.45 }); pusher.visible = false; scene.add(pusher); // Bunty, when the tank is empty
+// Blender characters, see friends.js. The code-made riders above stay in place if a file does not load.
+const loading = Promise.all(crew.map(c => { const who = c.name.toLowerCase(); c.at = FRIENDS[who].at; return loadFriend(who).then(f => { c.next = friend(f); if (who == 'bunty') { pusher.removeFromParent(); pusher = friend(f, { walking: true }); pusher.visible = false; scene.add(pusher); } }).catch(e => console.warn(c.name + ' did not load, using the simple one.', e)); }));
+const hug = { half: null, lean: 0, at: null }; // what Bunty holds on to
 function act(dt) { // reads the state of the ride and never changes it
   const lean = Math.abs(G.tilt), crash = G.mode == 'crash', time = G.clock + (G.after || 0);
+  const load = !crash && carrying() && items[G.job.item].parent == cargo ? Object.assign(hug, { half: items[G.job.item].half, lean: cargo.rotation.z, at: cargo.position }) : null;
   crew.forEach((c, i) => {
-    const m = c.m; if (!m.faces) return;
+    const m = c.m; if (!m.mesh) return;
     const b = crash && G.bodies.find(q => q.m == m), speed = b ? b.v.length() : G.v;
     const mood = chat ? (cops.some(c => c.talk) ? 'worried' : 'calm') : crash ? (G.after > 1 && speed < 1.2 ? 'dazed' : 'scream') : G.mode == 'menu' ? 'calm' : lean > .5 || G.y > .45 ? 'scream' : lean > .26 || G.y > .1 || (carrying() && G.job.t <= 0) ? 'worried' : 'calm';
     const look = G.mode == 'ride' && lean > .24 && (lean > .5 || Math.sin(time * 4 + i) > -.3);
-    pose(m, { dt, time, mood, look, crash, speed, steer: G.st, air: G.y });
+    pose(m, { dt, time, mood, look, crash, speed, steer: G.st, air: G.y, load });
   });
 }
 scene.add(rig); rig.add(bike);
 const items = {}; for (const k in ITEMS) items[k] = itemMesh(k); // one of each, moved between shop, scooter and customer
-const pusher = rider('#3f9142', '#5a4034', '#1f1722', { size: 1.12, stand: true, arms: 1.45 }); pusher.visible = false; scene.add(pusher); // Bunty, when the tank is empty
 const under = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spotTexture(), color: '#2f7bff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); under.position.y = .09; under.renderOrder = 42; under.visible = false; rig.add(under);
 function dressUp() { const g = scooterMesh(PAINTS[save.paint]?.[1], save.up, save.worn).geometry; scooter.geometry.dispose(); scooter.geometry = g; under.visible = save.worn.includes('glow'); } // paint, upgrades and extras on the scooter
 function mount() {
@@ -88,6 +89,7 @@ function mount() {
   for (const c of crew) if (c.next) { c.m.removeFromParent(); c.m = c.next; c.next = null; }
   bike.add(scooter, cargo); scooter.position.set(0, 0, 0); scooter.quaternion.identity(); cargo.position.set(0, .87, 1.46);
   for (const c of crew) { bike.add(c.m); c.m.position.set(...c.at); c.m.rotation.set(0, 0, 0); c.m.arms.forEach(a => a.rotation.set(a.rest, 0, 0)); }
+  crew.forEach((c, i) => c.m.front = crew[i - 1]?.m);
 }
 const bits = Array.from({ length: 20 }, (_, i) => { const m = new Build().put(i % 4 == 3 ? 'box' : 'ball', '#ffffff', 0, 0, 0, .2, .2, .2).mesh(true, new THREE.MeshLambertMaterial()); m.visible = false; m.half = new THREE.Vector3(.1, .1, .1); scene.add(m); return m; });
 const dust = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 0), new THREE.MeshLambertMaterial({ color: '#e8c79a', transparent: true })); m.visible = false; m.life = 0; scene.add(m); return m; });
@@ -461,7 +463,7 @@ function place(dt) {
     crew[1].m.arms.forEach((a, j) => a.rotation.x = a.rest + (j ? -1 : 1) * G.st * .3);
   }
   act(dt || .016); const push = save.fuel <= 0 && G.mode == 'ride' && !G.busy; crew[3].m.visible = !push; pusher.visible = push;
-  if (push) { const w = Math.min(1, Math.abs(G.v) / 3), s = Math.sin(G.clock * 11); pusher.position.set(G.x - Math.sin(G.h) * 2.15, .9 + Math.abs(s) * .07 * w, G.z + Math.cos(G.h) * 2.15); pusher.rotation.set(-.28 * w, -G.h, s * .06 * w, 'YXZ'); pusher.arms.forEach(a => a.rotation.x = 1.5); }
+  if (push) { const w = Math.min(1, Math.abs(G.v) / 3), s = Math.sin(G.clock * 11); pusher.position.set(G.x - Math.sin(G.h) * 2.15, .9 + Math.abs(s) * .07 * w, G.z + Math.cos(G.h) * 2.15); pusher.rotation.set(-.28 * w, -G.h, s * .06 * w, 'YXZ'); if (pusher.mesh) { pusher.position.set(G.x - Math.sin(G.h) * 2.3, .94 + Math.abs(s) * .03 * w, G.z + Math.cos(G.h) * 2.3); pusher.rotation.x = 0; shove(pusher, G.clock, w); } else pusher.arms.forEach(a => a.rotation.x = 1.5); }
   const show = (o, on) => { o.m.visible = on && near(o, 125); return o.m.visible; };
   for (const o of still) if (show(o, awake(o)) && o.k == 'cow') o.m.rotation.z = Math.sin(G.clock * 1.4 + o.x) * .015;
   for (const g of goats) if (show(g, g.live)) { g.m.position.set(g.x, g.moving ? Math.abs(Math.sin(G.clock * (g.scared > 0 ? 18 : 11) + g.z)) * .1 : 0, g.z); const d = g.go || 1, q = heading(...bendDir(...g.base, g.up ? d : 0, g.up ? 0 : d)); g.h = q + Math.PI / 2; g.m.rotation.y = -g.h; }
@@ -505,7 +507,8 @@ function outOfWall(x, z, r) { const f = unwarp(x, z), t = city.touch(f[0], f[1],
 function shoot(dt) {
   const tall = camera.aspect < 1, want = V(), see = V();
   if (!look.held && G.mode == 'ride' && Math.abs(G.v) > 1) { look.yaw = ease(look.yaw, 0, 2.2, dt); look.pitch = ease(look.pitch, 0, 2.2, dt); }
-  if (G.mode == 'menu' || faces()) { const a = G.h + Math.PI + .55 + Math.sin(G.clock * .35) * .4, r = tall ? 8.8 : 6.8; want.set(G.x - Math.sin(a) * r, 2.5, G.z + Math.cos(a) * r); see.set(G.x, tall ? .7 : 1.2, G.z); if (faces()) { const t = performance.now() / 1000, q = G.h + ($garage() ? -2.05 + Math.sin(t * .4) * .65 : -2.5 + Math.sin(t * .3) * .12), d = tall ? 6.6 : 5.6; want.set(G.x - Math.sin(q) * d, 2.1, G.z + Math.cos(q) * d); see.set(G.x, .95, G.z); if (G.mode != 'menu') clearView(want, G.x, G.z); } }
+  // Start screen: on a phone the friends stand between the title and the card
+  if (G.mode == 'menu' || faces()) { const a = G.h + Math.PI + .55 + Math.sin(G.clock * .35) * .4, r = tall ? 6.4 : 6.2; want.set(G.x - Math.sin(a) * r, tall ? 1.9 : 2.3, G.z + Math.cos(a) * r); see.set(G.x, tall ? -.35 : 1.2, G.z); if (faces()) { const t = performance.now() / 1000, q = G.h + ($garage() ? -2.05 + Math.sin(t * .4) * .65 : -2.5 + Math.sin(t * .3) * .12), d = tall ? 6.6 : 5.6; want.set(G.x - Math.sin(q) * d, 2.1, G.z + Math.cos(q) * d); see.set(G.x, .95, G.z); if (G.mode != 'menu') clearView(want, G.x, G.z); } }
   else if (G.mode == 'crash') {
     const f = V(), n = Math.min(G.bodies.length, G.lost ? 6 : 5); for (const b of G.bodies.slice(0, n)) f.addScaledVector(b.m.position, 1 / n);
     const a = (G.cy ?? G.h) + .35 + G.after * .1, r = tall ? 9.8 : 7.8; want.set(f.x - Math.sin(a) * r, 5.2, f.z + Math.cos(a) * r); see.set(f.x, tall ? -1.6 : -.4, f.z); clearView(want, f.x, f.z);
@@ -751,7 +754,8 @@ const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, s
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
   callFolk(); sky.lamps(city.LAMPS); birds = makeBirds(scene, ...city.airways()); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });
-  Object.assign(G, { x: START.x, z: START.z, h: START.h, cy: START.h, st: 0, vy: 0, bodies: [] }); mount(); G.mode = 'menu';
+  const poster = city.spot({ cell: [1, 2], side: 'w', f: .5 }); // a sunny shop front for the start screen. The ride itself begins at START
+  Object.assign(G, { x: poster.x, z: poster.z, h: poster.h, cy: poster.h, st: 0, vy: 0, bodies: [] }); mount(); G.mode = 'menu';
   await Promise.race([loading, new Promise(r => setTimeout(r, 8000))]); // wait for the characters, but never more than 8 seconds
   if (G.mode == 'menu') mount(); b.disabled = false; b.textContent = save.done ? 'Back to work' : 'Start work'; $('garage1').hidden = !save.done && !save.cash; $('rank').textContent = save.done ? `${rank()}. ${save.done} deliveries, ₹${save.cash} saved.` : 'Ride anywhere. 6 shops, 13 customers.';
 })().catch(e => { console.error(e); $('play').textContent = 'Something broke. Reload the page.'; });
