@@ -14,7 +14,7 @@ Finish one step, let the owner play it, then go on.
    - Each delivery breaks in its own way: rice everywhere, rolling eggs, cake on faces, a hopping goldfish.
    - Better slow motion. Keep retry to one tap.
 3. **City** (the open town exists since 25 Dec 2026, code-made shapes)
-   - Textures on walls, shutters and road. Posters, hanging wires, deeper potholes, dust, evening light.
+   - Done in code on 26 Dec 2026: time of day with lamps, stains on walls and road, film posters, Hindi signs, wires, flags, rangolis, dust. Still open: textures on shutters, deeper potholes, monsoon, Blender buildings.
 4. **Autos and animals**
    - Blender models with turning wheels, walking legs, tails and ears.
 
@@ -22,7 +22,7 @@ Finish one step, let the owner play it, then go on.
 - Whole game under 8 MB download, first play under 5 MB.
 - Friends up to 6,000 triangles each (raised from 4,000 on 25 Dec 2026, agreed for Raju's rounder shapes, check on a real phone), autos and cows 3,000, goats 1,500, deliveries and scooter 3,000 each.
 - Under 150 draw calls and 200,000 triangles on screen (now up to about 75 and 170,000 on a phone screen, shadows included, so new models must replace old ones, not add to them).
-- Textures 1024 px or smaller, shared between objects.
+- Textures 1024 px or smaller, shared between objects. The sheet with all signs is 1024 x 2048.
 - These are starting targets. Check frame rate on a real mid-range Android phone, aim for 50+ fps.
 
 ## Blender to game

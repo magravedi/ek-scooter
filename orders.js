@@ -1,5 +1,6 @@
 /* What can be ordered, who sells it and who wants it. Add new things here.
    A new item also needs a drawing with the same name in DRAW, see things.js.
+   Garage prices, police posts, petrol pumps and chai stalls are at the end.
    Places sit on a side (n, e, s, w) of a city cell [column, row], at a fraction f along that side. See MAP in city.js. */
 
 // steady: how strongly it stands up by itself. sway: how much turning throws it. jolt: how much bumps shake it.
@@ -39,3 +40,38 @@ export const CUSTOMERS = [
   { name: 'Inspector Rathore', look: ['#c49a5a', '#a87c40', { mo: true, cap: '#8a5a2c' }], gate: ['office', 13, 'Police Thana'], where: 'the thana', cell: [4, 1], side: 'w', f: .5, thanks: ['Four on one scooter? I saw nothing.', 'Licence? Leave it. I am hungry.'] },
   { name: 'Principal madam', look: ['#7a1f6b', '#2d56b3', { skirt: '#ffd35c', bun: true }], gate: ['block', 24, 'Sarkari School'], where: 'the school', cell: [1, 4], side: 'n', f: .5, thanks: ['You four! I remember you four.', 'Late again. But I will allow it.'] },
 ];
+
+/* ---------- Places you can stop at ---------- */
+// kind decides what happens there, see door() in game.js, and how it looks, see townFront() in city.js
+export const PLACES = {
+  garage: { kind: 'garage', name: 'Raju Garage', label: 'Garage', w: 14, cell: [2, 3], side: 'w', f: .2 },
+  pump1: { kind: 'pump', name: 'Bharosa Petrol', label: 'Petrol', w: 15, cell: [1, 3], side: 'e', f: .85 },
+  pump2: { kind: 'pump', name: 'Bharosa Petrol', label: 'Petrol', w: 15, cell: [3, 1], side: 'n', f: .4 },
+  pump3: { kind: 'pump', name: 'Bharosa Petrol', label: 'Petrol', w: 15, cell: [4, 4], side: 'n', f: .5 },
+  rto: { kind: 'rto', name: 'RTO Office', label: 'Licence', w: 14, cell: [3, 4], side: 'n', f: .5 },
+  chai1: { kind: 'chai', name: 'Kaka ki Chai', label: 'Chai', w: 8, cell: [1, 1], side: 's', f: .25 },
+  chai2: { kind: 'chai', name: 'Kaka ki Chai', label: 'Chai', w: 8, cell: [0, 3], side: 'e', f: .5 },
+  chai3: { kind: 'chai', name: 'Kaka ki Chai', label: 'Chai', w: 8, cell: [2, 4], side: 'n', f: .1 },
+};
+// Things on a street: from crossing [i, j], direction d (1 east, 2 south), t metres along. side: which edge of the street
+export const NAKAS = [ // police posts
+  { i: 2, j: 1, d: 2, t: 20, side: 1 }, { i: 1, j: 2, d: 1, t: 40, side: -1 }, { i: 4, j: 1, d: 2, t: 45, side: 1 }, { i: 4, j: 3, d: 2, t: 30, side: -1 },
+  { i: 1, j: 4, d: 1, t: 11, side: -1 }, { i: 2, j: 1, d: 1, t: 45, side: 1 }, { i: 1, j: 1, d: 2, t: 45, side: 1 }, { i: 3, j: 3, d: 1, t: 44, side: -1 },
+];
+export const RAMPS = [{ i: 1, j: 0, d: 2, t: 30 }, { i: 3, j: 1, d: 2, t: 22 }, { i: 1, j: 3, d: 1, t: 25 }, { i: 5, j: 2, d: 2, t: 30 }, { i: 0, j: 2, d: 2, t: 30 }, { i: 3, j: 4, d: 2, t: 30 }, { i: 2, j: 5, d: 1, t: 30 }];
+
+/* ---------- Money ---------- */
+export const FINES = { speed: 80, papers: 100 }, FUEL_PRICE = 45, CHAI_PRICE = 10, TEST_PRICE = 50; // rupees, petrol is for a full tank
+export const UPGRADES = { // three steps each. What they do is in tune() in game.js
+  engine: { name: 'Engine', why: 'Faster', cost: [150, 350, 700] },
+  brakes: { name: 'Brakes', why: 'Stops sooner', cost: [100, 250, 500] },
+  tyres: { name: 'Tyres', why: 'Turns tighter', cost: [100, 250, 500] },
+  carrier: { name: 'Carrier springs', why: 'Food leans less', cost: [150, 350, 700] },
+  tank: { name: 'Petrol tank', why: 'Goes further', cost: [80, 200, 400] },
+};
+export const PAINTS = [['Teal', '#00a39b'], ['Rani pink', '#e8257a'], ['Haldi yellow', '#ffc21c'], ['Auto green', '#1f8a4c'], ['Royal blue', '#2d56b3'], ['Kesari orange', '#ff7a14'], ['Maroon', '#8a1538'], ['Night black', '#332d3d'], ['Pearl white', '#fff6e6']], PAINT_PRICE = 40;
+export const EXTRAS = { // only looks and sounds
+  truck: { name: 'Truck horn', cost: 120, horn: true }, music: { name: 'Musical horn', cost: 200, horn: true },
+  garland: { name: 'Marigold garland', cost: 60 }, tassels: { name: 'Handle tassels', cost: 40 }, glow: { name: 'Blue under-light', cost: 250 },
+};
+export const RANKS = [[0, 'Naya Rider'], [4, 'Mohalla Star'], [10, 'Bazaar Raja'], [20, 'Sheher ka Hero'], [40, 'Scooter Legend']]; // deliveries needed

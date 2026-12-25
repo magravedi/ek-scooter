@@ -2,8 +2,8 @@
    Everything is laid out on a flat square grid ("flat" x, z), then warp() bends the grid so the streets curve.
    North is -z, east is +x. No driving rules in here. */
 import * as THREE from 'three';
-import { Build, clamp, lerp, rng, pick } from './kit.js';
-import { SHOPS, CUSTOMERS } from './orders.js';
+import { Build, clamp, lerp, rng, pick, WALL, GROUND, WINDOW, BULB, KERB } from './kit.js';
+import { SHOPS, CUSTOMERS, PLACES } from './orders.js';
 import { DRAW, onlooker } from './things.js';
 
 /* ---------- Map ---------- */
@@ -79,6 +79,7 @@ export function spot({ cell: [c, r], side, f }, w = 10) {
   return { flat: stop, x: W[0], z: W[1], h, sx: S[0], sz: S[1], face: heading(W[0] - S[0], W[1] - S[1]) };
 }
 export const shopSpot = k => spot(SHOPS[k]);
+export const placeSpot = k => spot(PLACES[k], PLACES[k].w);
 export const homeSpot = c => spot(c, c.gate ? c.gate[1] : 10);
 
 /* ---------- Solid things ---------- */
@@ -101,27 +102,48 @@ export function touch(x, z, r, thin = r) {
 }
 export const onRoad = (x, z) => { const a = nearRoad(x, z); return Math.max(Math.abs(a.x - x), Math.abs(a.z - z)) < ROAD; };
 
-/* ---------- Signs: one shared picture, two columns of 16 ---------- */
-const NAMES = [['Raja Tailors', '#e8257a', '#fff'], ['Chai & Samosa', '#ffc21c', '#2b1230'], ['Mobile Repair', '#00837f', '#fff'], ['Paan Corner', '#1f7a46', '#ffe27a'], ['Saree Palace', '#7a1f6b', '#ffd35c'], ['Sweet House', '#fff6dc', '#d11a3f'], ['Cycle Works', '#2d56b3', '#fff'], ['Kirana Store', '#ff8a1c', '#2b1230'], ['Book Depot', '#2b1230', '#ffe27a'], ['Gupta Electricals', '#d8342a', '#fff6dc']];
-const PLAIN = NAMES.length;
+/* ---------- Signs, film posters and wall paintings: one shared picture, 1024 x 2048 ---------- */
+const NAMES = [['राजा टेलर्स', '#e8257a', '#fff'], ['Chai & समोसा', '#ffc21c', '#2b1230'], ['मोबाइल Repair', '#00837f', '#fff'], ['पान भंडार', '#1f7a46', '#ffe27a'], ['साड़ी Palace', '#7a1f6b', '#ffd35c'], ['मिठाई घर', '#fff6dc', '#d11a3f'], ['Cycle Works', '#2d56b3', '#fff'], ['किराना Store', '#ff8a1c', '#2b1230'], ['पुस्तक Depot', '#2b1230', '#ffe27a'], ['Gupta Electricals', '#d8342a', '#fff6dc'], ['बैंड बाजा Party', '#d11a3f', '#ffe27a'], ['आयुर्वेदिक दवा', '#dff0c8', '#1f5a34'], ['चश्मा Ghar', '#3fb1cf', '#fff'], ['STD PCO Xerox', '#ffd21c', '#d11a3f'], ['ढाबा Pure Veg', '#1f8a4c', '#fff'], ['चप्पल Bazaar', '#fff6dc', '#2d56b3']];
+const PLAIN = NAMES.length, ROWS = 22;
 for (const s of Object.values(SHOPS)) NAMES.push([s.name, ...s.colors]);
 for (const c of CUSTOMERS) if (c.gate) NAMES.push([c.gate[2], c.gate[0] == 'house' ? '#fff6dc' : '#2d56b3', c.gate[0] == 'house' ? '#2b1230' : '#fff']);
-NAMES.push(['Boat Club', '#2d56b3', '#fff'], ['Railway Station', '#ffd21c', '#2b1230'], ['Shubh Vivah', '#d11a3f', '#ffe27a'], ['Shri Mandir', '#ff8a1c', '#fff6dc']);
-const signNo = t => NAMES.findIndex(n => n[0] == t);
-const signCanvas = document.createElement('canvas'); signCanvas.width = signCanvas.height = 1024;
+NAMES.push(['Boat Club', '#2d56b3', '#fff'], ['Railway Station', '#ffd21c', '#2b1230'], ['Shubh Vivah', '#d11a3f', '#ffe27a'], ['Shri Mandir', '#ff8a1c', '#fff6dc'], ['Raju Garage', '#ffc21c', '#2b1230'], ['Bharosa Petrol', '#e8251a', '#fff'], ['RTO Office', '#2f6f8f', '#fff'], ['Kaka ki Chai', '#8a3a2a', '#ffe27a']);
+const HINDI = { 'Railway Station': 'रेलवे स्टेशन', 'Shubh Vivah': 'शुभ विवाह', 'Shri Mandir': 'श्री मंदिर', 'Bharosa Petrol': 'भरोसा पेट्रोल', 'Kaka ki Chai': 'काका की चाय', 'Police Thana': 'पुलिस थाना', 'Raju Garage': 'राजू Garage' }; // painted instead of the English name
+const signNo = t => NAMES.findIndex(n => n[0] == t), signAt = i => [(i / ROWS | 0) * 512, i % ROWS * 64, 512, 64];
+const ART = { // [x, y, width, height] in the picture
+  film0: [0, 1408, 256, 320], film1: [256, 1408, 256, 320], film2: [512, 1408, 256, 320], film3: [768, 1408, 256, 320], ad0: [0, 1728, 512, 128], ad1: [512, 1728, 512, 128], ad2: [0, 1856, 512, 128],
+  rang0: [512, 1856, 128, 128], rang1: [640, 1856, 128, 128], rang2: [768, 1856, 128, 128], rang3: [896, 1856, 128, 128], horn: [0, 1984, 512, 64], ruko: [512, 1984, 256, 64], limit: [768, 1984, 64, 64], learner: [832, 1984, 64, 64],
+};
+const signCanvas = document.createElement('canvas'); signCanvas.width = 1024; signCanvas.height = 2048;
 const signTex = new THREE.CanvasTexture(signCanvas); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 4;
-const signMat = new THREE.MeshLambertMaterial({ map: signTex });
+export const signMat = new THREE.MeshLambertMaterial({ map: signTex, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0, alphaTest: .4 });
+let words = '';
 function paintSigns() {
-  const g = signCanvas.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
-  NAMES.forEach(([t, bg, fg], i) => { const x = (i >> 4) * 512, y = i % 16 * 64; g.fillStyle = bg; g.fillRect(x, y, 512, 64); g.strokeStyle = fg; g.lineWidth = 3; g.strokeRect(x + 6, y + 6, 500, 52); g.fillStyle = fg; g.font = '800 43px "Baloo 2",sans-serif'; g.fillText(t, x + 256, y + 36, 470); });
+  const g = signCanvas.getContext('2d'), T6 = Math.PI * 2; g.clearRect(0, 0, 1024, 2048); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const text = (t, x, y, size, fill, wide, font = 'Modak', edge) => { words += t; g.font = `${font == 'Modak' ? '' : '800 '}${size}px ${font == 'Modak' ? 'Modak' : '"Baloo 2"'},sans-serif`; if (edge) { g.strokeStyle = edge; g.lineWidth = size * .2; g.strokeText(t, x, y, wide); } g.fillStyle = fill; g.fillText(t, x, y, wide); };
+  const box = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, ball = (c, x, y, r, q = r) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, q, 0, 0, T6); g.fill(); };
+  NAMES.forEach(([t, bg, fg], i) => { const [x, y] = signAt(i); box(bg, x, y, 512, 64); g.strokeStyle = fg; g.lineWidth = 3; g.strokeRect(x + 6, y + 6, 500, 52); text(HINDI[t] || t, x + 256, y + 37, 44, fg, 470, 'Baloo'); });
+  const rays = ([x, y, w, h], a, b, cy = .55) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); box(a, x, y, w, h); g.fillStyle = b; for (let i = 0; i < 12; i++) { const q = i / 12 * T6; g.beginPath(); g.moveTo(x + w / 2, y + h * cy); g.lineTo(x + w / 2 + Math.cos(q) * 400, y + h * cy + Math.sin(q) * 400); g.lineTo(x + w / 2 + Math.cos(q + .26) * 400, y + h * cy + Math.sin(q + .26) * 400); g.fill(); } g.restore(); };
+  const face = (x, y, r, skin, { glasses, mo, plait, shirt = '#d11a3f' } = {}) => { g.fillStyle = shirt; g.beginPath(); g.ellipse(x, y + r * 1.95, r * 1.5, r, 0, Math.PI, 0); g.fill(); ball('#1f1722', x, y - r * .22, r * 1.1, r * 1.05); if (plait) ball('#1f1722', x + r, y + r * .6, r * .3, r * .9); ball(skin, x, y + r * .1, r * .9, r); if (glasses) { box('#1f1722', x - r * .8, y - r * .12, r * 1.6, r * .12); ball('#1f1722', x - r * .4, y + r * .06, r * .32, r * .25); ball('#1f1722', x + r * .4, y + r * .06, r * .32, r * .25); } else for (const s of [-1, 1]) { ball('#fff', x + s * r * .36, y + r * .05, r * .2); ball('#1f1722', x + s * r * .36, y + r * .05, r * .1); } if (mo) { ball('#1f1722', x - r * .24, y + r * .52, r * .32, r * .12); ball('#1f1722', x + r * .24, y + r * .52, r * .32, r * .12); } else { g.strokeStyle = '#7a1f2b'; g.lineWidth = r * .1; g.beginPath(); g.arc(x, y + r * .4, r * .32, .3, 2.8); g.stroke(); } };
+  rays(ART.film0, '#ffc21c', '#ff7a14'); face(128, 1562, 54, '#b97a50', { glasses: 1, mo: 1 }); text('सुपर', 128, 1448, 62, '#fff', 230, 'Modak', '#8a1538'); text('स्कूटर', 128, 1692, 62, '#fff', 230, 'Modak', '#8a1538');
+  rays(ART.film1, '#e8257a', '#c2185b'); ball('#ff8fc0', 352, 1560, 62); ball('#ff8fc0', 416, 1560, 62); face(338, 1570, 38, '#b97a50', { shirt: '#2d56b3' }); face(432, 1574, 36, '#c98b60', { plait: 1, shirt: '#ffc21c' }); text('दिल का', 384, 1446, 54, '#ffe27a', 230, 'Modak', '#4a0d2e'); text('METER', 384, 1694, 58, '#ffe27a', 230, 'Modak', '#4a0d2e');
+  rays(ART.film2, '#1f2a6b', '#33429a'); ball('#f4ead6', 640, 1572, 46, 62); ball('#5a4034', 640, 1614, 24, 22); for (const s of [-1, 1]) { ball('#e6d9b8', 640 + s * 40, 1508, 9, 34); ball('#f4ead6', 640 + s * 62, 1552, 24, 11); ball('#e8251a', 640 + s * 20, 1560, 9); } text('बकरी', 640, 1448, 60, '#ff5a3c', 230, 'Modak', '#fff6dc'); text('RETURNS', 640, 1696, 44, '#ffe27a', 230, 'Modak', '#0f1640');
+  rays(ART.film3, '#00a39b', '#0d857f'); [['#b97a50', 832, 1560, { mo: 1 }], ['#9a5f3c', 960, 1560, { glasses: 1, shirt: '#ffc21c' }], ['#c98b60', 864, 1610, { shirt: '#7a3fb0', plait: 1 }], ['#7d4a2c', 930, 1612, { shirt: '#ff8a1c' }]].forEach(([k, x, y, o]) => face(x, y, 32, k, o)); text('चार यार', 896, 1448, 58, '#fff6dc', 230, 'Modak', '#2b1230'); text('एक स्कूटर', 896, 1696, 44, '#ffc21c', 236, 'Modak', '#2b1230');
+  box('#2d56b3', ...ART.ad0); box('#fff6dc', 0, 1844, 512, 12); ball('#ffc21c', 68, 1792, 46); box('#7a2a12', 54, 1762, 28, 62); box('#7a2a12', 61, 1744, 14, 22); box('#e8251a', 52, 1782, 32, 20); text('ठंडा सोडा', 306, 1778, 66, '#fff', 370); text('गर्मी भगाओ!', 306, 1828, 24, '#ffe27a', 370, 'Baloo');
+  box('#ffd21c', ...ART.ad1); box('#d8342a', 512, 1728, 512, 14); box('#d8342a', 512, 1842, 512, 14); text('भरोसा CEMENT', 768, 1776, 58, '#d8342a', 480); text('दीवार नहीं हिलेगी', 768, 1822, 28, '#2b1230', 460, 'Baloo');
+  box('#1f7a46', ...ART.ad2); ball('#fff6dc', 440, 1920, 52); box('#a8542a', 418, 1896, 44, 44); box('#fff', 414, 1892, 52, 8); text('काका मसाला', 196, 1900, 60, '#ffe27a', 370); text('रोज़ की चाय, असली स्वाद', 196, 1950, 25, '#fff', 370, 'Baloo');
+  [['#e8257a', '#ffc21c', '#fff'], ['#2d56b3', '#fff', '#ff8a1c'], ['#fff', '#d11a3f', '#ffc21c'], ['#7a3fb0', '#ffb0d0', '#ffe27a']].forEach(([a, b, c], i) => { const x = 576 + i * 128, y = 1920, n = 8 + i % 2 * 4; ball(b, x, y, 50); for (let k = 0; k < n; k++) { const q = k / n * T6; ball(a, x + Math.cos(q) * 46, y + Math.sin(q) * 46, 15); ball(c, x + Math.cos(q) * 46, y + Math.sin(q) * 46, 7); } for (let k = 0; k < 8; k++) { const q = k / 8 * T6 + .39; g.save(); g.translate(x, y); g.rotate(q); ball(a, 22, 0, 16, 7); g.restore(); } ball(c, x, y, 11); });
+  box('#d11a3f', ...ART.horn); box('#1f8a4c', 0, 1984, 70, 64); box('#1f8a4c', 442, 1984, 70, 64); for (const x of [35, 477]) { for (let k = 0; k < 6; k++) ball('#ffc21c', x + Math.cos(k * 1.047) * 14, 2016 + Math.sin(k * 1.047) * 14, 9); ball('#fff', x, 2016, 8); } text('HORN  OK  PLEASE', 256, 2019, 42, '#ffe27a', 360);
+  box('#fff', ...ART.ruko); box('#2d56b3', 512, 1984, 256, 12); box('#e8251a', 512, 2036, 256, 12); text('पुलिस POLICE', 640, 2018, 34, '#1d2f7a', 240, 'Baloo');
+  box('#fff6dc', ...ART.limit); ball('#e8251a', 800, 2016, 29); ball('#fff', 800, 2016, 21); text('40', 800, 2019, 27, '#1f1722', 40, 'Baloo'); box('#fff', ...ART.learner); text('L', 864, 2020, 58, '#e8251a', 60, 'Baloo');
   signTex.needsUpdate = true;
 }
-paintSigns(); document.fonts?.load('800 43px "Baloo 2"').then(paintSigns).catch(() => {});
+paintSigns(); Promise.all([document.fonts?.load('800 44px "Baloo 2"', words), document.fonts?.load('60px Modak', words)]).then(paintSigns).catch(() => {}); // the words tell the browser which letters to fetch
 class Signs {
   constructor() { this.p = []; this.u = []; }
-  add(base, i, x, y, z, w, h) {
-    const n = Math.ceil(w / 6), l0 = (i >> 4) / 2 + .002, t = 1 - i % 16 / 16 - .002, b = t - 1 / 16 + .004;
-    for (let q = 0; q < n; q++) { const a = -w / 2 + w * q / n, e = a + w / n, l = l0 + .496 * q / n, r = l + .496 / n; this.piece(base, [[a, -h / 2], [e, -h / 2], [e, h / 2], [a, h / 2]].map(([u, k]) => new THREE.Vector3(x + u, y + k, z)), [[l, b], [r, b], [r, t], [l, t]]); }
+  add(base, [px, py, pw, ph], x, y, z, w, h) {
+    const n = Math.ceil(w / 6), l = (px + 1) / 1024, r = (px + pw - 1) / 1024, t = 1 - (py + 1) / 2048, b = 1 - (py + ph - 1) / 2048;
+    for (let q = 0; q < n; q++) { const a = -w / 2 + w * q / n, e = a + w / n, k = lerp(l, r, q / n), m = lerp(l, r, (q + 1) / n); this.piece(base, [[a, -h / 2], [e, -h / 2], [e, h / 2], [a, h / 2]].map(([u, v]) => new THREE.Vector3(x + u, y + v, z)), [[k, b], [m, b], [m, t], [k, t]]); }
   }
   piece(base, v, uv) {
     v.forEach(q => q.applyMatrix4(base));
@@ -135,29 +157,35 @@ class Signs {
 class Block {
   constructor() { this.b = new Build({ bend: warp }); this.d = new Build({ bend: warp }); this.s = new Signs(); }
   at(x, y, z, ry = 0) { this.b.at(x, y, z, ry); this.d.at(x, y, z, ry); return this; }
-  sign(i, x, y, z, w, h = w / 8) { this.s.add(this.b.base, i, x, y, z, w, h); }
+  sign(i, x, y, z, w, h = w / 8) { this.s.add(this.b.base, signAt(i), x, y, z, w, h); }
+  art(key, x, y, z, w, h, ry = 0, rx = 0) { this.s.add(this.b.base.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z)), ART[key], 0, 0, 0, w, h); } // rx -90 degrees lays it on the ground
+  glow(x, y, z, color, size) { const v = new THREE.Vector3(x, y, z).applyMatrix4(this.b.base), w = warp(v.x, v.z); LAMPS.push([w[0], v.y, w[1], color, size]); }
 }
+export const LAMPS = []; // lights at night: world [x, y, z, colour, size of the light on the road]
+function garland(d, x0, x1, y, z, sag = .3, waves = 2) { const n = Math.ceil((x1 - x0) / .26); for (let i = 0; i <= n; i++) d.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', lerp(x0, x1, i / n), y - Math.abs(Math.sin(i / n * Math.PI * waves)) * sag, z, .27, .27, .27); }
 const WALLS = { market: ['#ff9f7a', '#59c1b8', '#ffd166', '#f08fb0', '#8fb8e8', '#fbe7c0', '#c9e08a', '#e8785a', '#b79be0'], homes: ['#ffc9a3', '#a8dcd2', '#ffe39a', '#f6b7c9', '#b9d2f0', '#fbeccd', '#dbe8ab', '#f0a286', '#cfbcea'], new: ['#f6efe0', '#dfe9ee', '#f3dcc8', '#e6ead2', '#ecdfee'] };
 const BRIGHT = ['#e8257a', '#ffc21c', '#00a39b', '#fff6dc', '#ff8a1c', '#4a7bd0'];
 function windows(K, R, w, y, trim, z = .06) {
   for (const x of w > 7 ? [-w * .3, 0, w * .3] : [-w * .24, w * .24]) {
-    K.d.slab(trim, x, y, z, 1.24, 1.5, .1).slab('#355468', x, y, z + .05, 1, 1.26, .1).slab(trim, x, y, z + .1, .07, 1.26, .06).slab(trim, x, y + .84, z + .14, 1.4, .08, .36);
+    K.d.slab(trim, x, y, z, 1.24, 1.5, .1).slab(WINDOW, x, y, z + .05, 1, 1.26, .1).slab(trim, x, y, z + .1, .07, 1.26, .06).slab(trim, x, y + .84, z + .14, 1.4, .08, .36);
     if (R() < .3) K.d.slab(pick(R, ['#e8257a', '#ffc21c', '#fff', '#4a7bd0']), x + .2, y - 1.02, .5, .7, .62, .03);
   }
 }
 function balcony(K, w, y, trim) { K.b.slab(trim, 0, y - 1.05, .45, w * .9, .14, .9); for (let i = 0; i < 7; i++) K.d.slab(trim, (i - 3) * w * .143, y - .65, .84, .06, .72, .06); K.d.slab(trim, 0, y - .28, .84, w * .9, .08, .1); }
 function roofStuff(K, R, w, h) {
+  const d = K.d;
   if (R() < .5) K.b.put('cyl', R() < .7 ? '#26242e' : '#e9e2d2', (R() - .5) * w * .4, h + .8, -2.6, 1.3, 1.35, 1.3);
+  if (R() < .3) d.put('disc', '#dfe4e8', w * .3, h + .9, -1.2, 1, .1, 1, 1.1, .6).box('#6e6a72', w * .3, h + .5, -1.35, .07, .8, .07); else if (R() < .12) { const m = K.b.base.clone(); d.base.multiply(new THREE.Matrix4().setPosition(0, h, 0)); onlooker(d, R, w * .2, -1); d.base.copy(m); }
   if (R() < .3) { const y = h + 1.3; K.d.box('#8a6f60', -w * .35, y - .5, -1.6, .08, 1.3, .08).box('#8a6f60', w * .35, y - .5, -1.6, .08, 1.3, .08); for (let i = 0; i < 5; i++) K.d.box(pick(R, BRIGHT), (i - 2) * w * .13, y - .28, -1.6, .75, .75, .03); }
 }
 function flank(K, R, w, h, side) { // the blank side of a corner building
-  for (let y = 5.1; y < h - .8; y += 3.2) for (const z of [-1.6, -4.4]) K.d.box('#fff6dc', side * w / 2, y, z, .16, 1.5, 1.2).box('#355468', side * w / 2, y, z, .22, 1.26, .96);
-  const c = pick(R, BRIGHT), e = pick(R, ['#2b1230', '#fff6dc', '#7a1f6b']); K.d.box(e, side * w / 2, 1.75, -3, .14, 2, 3.7).box(c, side * w / 2, 1.75, -3, .2, 1.8, 3.5).put('disc', '#fff6dc', side * w / 2, 1.8, -2.2, 1.1, .26, 1.1, 0, 0, Math.PI / 2);
+  for (let y = 5.1; y < h - .8; y += 3.2) for (const z of [-1.6, -4.4]) K.d.box('#fff6dc', side * w / 2, y, z, .16, 1.5, 1.2).box(WINDOW, side * w / 2, y, z, .22, 1.26, .96);
+  const x = side * (w / 2 + .03), q = side * Math.PI / 2; if (R() < .5) K.art('ad' + (R() * 3 | 0), x, 1.95, -3, 5.4, 1.35, q); else { const f = R() * 4 | 0; for (let i = 0; i < 3; i++) K.art('film' + (f + i) % 4, x, 1.75 + i % 2 * .12, -3 + (i - 1) * 1.62, 1.5, 1.88, q); }
 }
 function shopFront(K, R, w, sign, colors, goods) {
   const { b, d } = K, open = goods || R() < .78, ow = w * .8, aw = colors ? colors[0] : pick(R, ['#e8257a', '#00837f', '#ff8a1c', '#2d56b3']);
   d.slab(open ? '#3a2233' : '#7d8f99', 0, 1.4, .05, ow, 2.3, .1);
-  if (open) { const g = goods || BRIGHT; for (let i = 0; i < 12; i++) d.slab(pick(R, g), (i % 4 - 1.5) * ow * .235, .86 + (i / 4 | 0) * .6, .14, ow * .19, .34, .16); d.slab('#a56b3a', 0, .5, .42, ow * .94, .55, .42); for (let i = 0; i < 6; i++) d.put('ball', pick(R, g), (i - 2.5) * ow * .15, .88, .44, .32, .28, .3); }
+  if (open) { const g = goods || BRIGHT; for (let i = 0; i < 12; i++) d.slab(pick(R, g), (i % 4 - 1.5) * ow * .235, .86 + (i / 4 | 0) * .6, .14, ow * .19, .34, .16); d.slab('#a56b3a', 0, .5, .42, ow * .94, .55, .42); for (let i = 0; i < 6; i++) d.put('bead', pick(R, g), (i - 2.5) * ow * .15, .88, .44, .32, .28, .3); d.put('gem', BULB, 0, 2.2, .4, .2, .26, .2); K.glow(0, 2.2, .5, '#ffb866', 7.5); if (R() < .45) garland(d, -ow / 2, ow / 2, 2.6, .3, .32, 3); }
   else for (let i = 0; i < 6; i++) d.slab('#6c7d87', 0, .5 + i * .36, .11, ow, .05, .05);
   if (goods || R() < .8) for (let i = 0; i < 6; i++) b.box(i % 2 ? '#fff6dc' : aw, (i - 2.5) * w * .15, 2.55, .72, w * .15, .06, 1.35, .32);
   d.slab('#8a6f60', 0, .1, .3, w - .1, .2, .6);
@@ -169,9 +197,10 @@ function building(K, R, w, style, corner) {
   b.box(wall, 0, h / 2, -DEEP / 2, w - .1, h, DEEP).box(trim, 0, h, -DEEP / 2, w + .06, .3, DEEP + .2);
   if (R() < (style == 'market' ? .92 : .3)) shopFront(K, R, w, R() * PLAIN | 0);
   else {
-    const c = pick(R, ['#8a4a2a', '#2f6f8f', '#1f7a46', '#8f2f4f']), x = (R() - .5) * w * .3;
+    const c = pick(R, ['#8a4a2a', '#2f6f8f', '#1f7a46', '#8f2f4f']), x = (R() - .5) * w * .3; b.slab(pick(R, ['#b5533c', '#2f7f86', '#a3426a', '#c98a2c', '#4f7f4a']), 0, .5, .02, w - .1, 1, .05);
+    if (R() < .7) K.art('rang' + (R() * 4 | 0), x, .055, 1.2, 1.35, 1.35, 0, -Math.PI / 2); if (R() < .4) garland(d, x - .75, x + .75, 2.62, .2, .2, 3); if (R() < .5) { d.put('gem', BULB, x + .95, 2.3, .3, .2, .26, .2); K.glow(x + .95, 2.3, .35, '#ffb866', 5); }
     d.slab(trim, x, 1.3, .06, 1.5, 2.5, .12).slab(c, x, 1.22, .12, 1.16, 2.24, .12).slab('#c9b48f', x, .12, .5, 1.8, .24, .9).slab(trim, x, 2.75, .4, 2, .12, .9);
-    for (const s of [-1, 1]) if (Math.abs(x + s * w * .32) < w * .4) d.slab(trim, x + s * w * .32, 1.75, .06, 1.2, 1.3, .1).slab('#355468', x + s * w * .32, 1.75, .11, .96, 1.06, .1);
+    for (const s of [-1, 1]) if (Math.abs(x + s * w * .32) < w * .4) d.slab(trim, x + s * w * .32, 1.75, .06, 1.2, 1.3, .1).slab(WINDOW, x + s * w * .32, 1.75, .11, .96, 1.06, .1);
     for (const s of [-1, 1]) if (R() < .6) d.put('cyl', '#b9602c', x + s * 1.25, .24, .45, .42, .46, .42).put('ball', '#4d9e3f', x + s * 1.25, .66, .45, .6, .6, .6);
   }
   for (let f = 1; f < floors; f++) { const y = 3.3 * f + 1.8; windows(K, R, w, y, trim); if (R() < .5) balcony(K, w, y, trim); else if (R() < .4) d.slab('#e9ecec', w * .16, y - .5, .3, .8, .55, .5).slab('#8e9aa4', w * .16, y - .5, .54, .5, .4, .04); }
@@ -179,7 +208,7 @@ function building(K, R, w, style, corner) {
   roofStuff(K, R, w, h);
 }
 function placeFront(K, R, w, place) { // shops you collect from and gates you deliver to
-  const { b, d } = K;
+  const { b, d } = K; if (place.kind) return townFront(K, R, w, place);
   if (place.goods) {
     const h = 7.2; b.box(place.colors[0], 0, h / 2, -DEEP / 2, w - .1, h, DEEP).box(place.colors[1], 0, h, -DEEP / 2, w + .1, .36, DEEP + .3); shopFront(K, R, w, signNo(place.name), place.colors, place.goods);
     windows(K, R, w, 5.5, place.colors[1]);
@@ -191,25 +220,87 @@ function placeFront(K, R, w, place) { // shops you collect from and gates you de
   if (style == 'house') {
     const h = 6.9, wall = pick(R, ['#ff9f7a', '#59c1b8', '#ffd166', '#f08fb0', '#8fb8e8']); b.box(wall, 0, h / 2, -DEEP / 2, w - .1, h, DEEP).box('#fff6dc', 0, h, -DEEP / 2, w + .1, .34, DEEP + .3);
     d.slab('#fff6dc', 0, 1.4, .08, 2.3, 2.8, .16).slab('#8a4a2a', 0, 1.3, .16, 1.8, 2.5, .14).slab('#ffc21c', 0, 1.3, .24, .06, 2.5, .04).slab('#c9b48f', 0, .12, .5, 3, .24, .9);
-    for (const s of [-1, 1]) { d.slab('#fff6dc', s * w * .32, 1.8, .06, 1.5, 1.5, .1).slab('#355468', s * w * .32, 1.8, .12, 1.25, 1.25, .1).put('cyl', '#b9602c', s * 1.7, .3, .5, .5, .6, .5).put('ball', '#4d9e3f', s * 1.7, .85, .5, .75, .8, .75); }
-    for (let i = 0; i < 15; i++) d.put('ball', i % 2 ? '#ff8a1c' : '#ffc21c', (i / 14 * 2 - 1) * 1.25, 2.72 - Math.sin(i / 14 * Math.PI * 3) ** 2 * .22, .3, .22, .22, .22);
+    for (const s of [-1, 1]) { d.slab('#fff6dc', s * w * .32, 1.8, .06, 1.5, 1.5, .1).slab(WINDOW, s * w * .32, 1.8, .12, 1.25, 1.25, .1).put('cyl', '#b9602c', s * 1.7, .3, .5, .5, .6, .5).put('ball', '#4d9e3f', s * 1.7, .85, .5, .75, .8, .75); }
+    for (let i = 0; i < 15; i++) d.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', (i / 14 * 2 - 1) * 1.25, 2.72 - Math.sin(i / 14 * Math.PI * 3) ** 2 * .22, .3, .22, .22, .22);
+    K.art('rang' + name.length % 4, 0, .055, 1.15, 1.6, 1.6, 0, -Math.PI / 2); K.glow(0, 2.9, .5, '#ffb866', 7);
     K.sign(signNo(name), 0, 3.3, .14, 5); windows(K, R, w, 5.2, '#fff6dc'); balcony(K, w, 5.2, '#fff6dc'); return;
   }
   const floors = style == 'office' ? 2 : name[0] == 'S' ? 2 : 4, h = 3.4 * floors + .6, wall = name == 'Police Thana' ? '#e8c9a0' : name == 'City Clinic' ? '#f4f7f7' : name[0] == 'S' ? '#ffe39a' : '#f0a286', trim = name == 'City Clinic' ? '#d8342a' : name == 'Police Thana' ? '#8a3a2a' : '#2d56b3';
   b.box(wall, 0, h / 2, -DEEP / 2, w - .1, h, DEEP).box(trim, 0, h, -DEEP / 2, w + .1, .4, DEEP + .3).slab(trim, 0, .4, .06, w, .8, .12).slab(trim, 0, 3.5, .5, w * .5, .3, 1); K.sign(signNo(name), 0, 4.45, .3, Math.min(w * .85, 11)); b.slab('#2b1230', 0, 4.45, .14, Math.min(w * .87, 11.3), 1.5, .28);
   for (const s of [-1, 1]) d.slab(trim, s * w * .235, 1.75, .8, .3, 3.5, .3);
   d.slab('#3a2233', 0, 1.35, .08, 2.8, 2.7, .1).slab('#c9b48f', 0, .12, .5, w * .5, .24, 1);
-  const n = Math.max(2, Math.round(w / 3.4)); for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * w / n, y = f * 3.4 + (f ? 2.1 : 1.9); if ((!f && Math.abs(x) < w * .26) || (f == 1 && y < 5.6 && Math.abs(x) < 5.7)) continue; d.slab(trim, x, y, .08, 1.5, 1.5, .1).slab('#355468', x, y, .13, 1.25, 1.25, .1); if (style == 'block' && floors == 4 && R() < .5) d.slab(pick(R, BRIGHT), x, y - 1.05, .3, .8, .6, .03); }
+  const n = Math.max(2, Math.round(w / 3.4)); for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * w / n, y = f * 3.4 + (f ? 2.1 : 1.9); if ((!f && Math.abs(x) < w * .26) || (f == 1 && y < 5.6 && Math.abs(x) < 5.7)) continue; d.slab(trim, x, y, .08, 1.5, 1.5, .1).slab(WINDOW, x, y, .13, 1.25, 1.25, .1); if (style == 'block' && floors == 4 && R() < .5) d.slab(pick(R, BRIGHT), x, y - 1.05, .3, .8, .6, .03); }
   if (name == 'City Clinic') b.box('#d8342a', 0, h + 1.5, -1, .7, 2.4, .5).box('#d8342a', 0, h + 1.5, -1, 2.4, .7, .5);
   if (name == 'Police Thana') b.put('cyl', '#8e9aa4', w * .36, h + 1.8, -1, .12, 3.4, .12).box('#ff8a1c', w * .36 + .9, h + 3.2, -1, 1.7, .36, .05).box('#fff', w * .36 + .9, h + 2.84, -1, 1.7, .36, .05).box('#1f7a46', w * .36 + .9, h + 2.48, -1, 1.7, .36, .05);
   if (name[0] == 'S') b.box(wall, 0, h + 1.2, -1.5, 3.4, 2.4, 3).put('cone', trim, 0, h + 3.1, -1.5, 4.4, 1.6, 4.4).put('disc', '#fff', 0, h + 1.4, .02, 1.7, .12, 1.7, Math.PI / 2).slab('#2b1230', 0, h + 1.65, .1, .1, .6, .05).slab('#2b1230', .2, h + 1.4, .1, .45, .1, .05);
+}
+function townFront(K, R, w, { kind, name }) { // petrol pump, garage, licence office, chai stall. Each has something big on the roof, seen from streets away
+  const { b, d } = K, dark = '#22202b';
+  if (kind == 'pump') {
+    b.box('#f4efe4', 0, 2.3, -DEEP + .4, w - .1, 4.6, .8).box('#e8251a', 0, 4.3, -DEEP + .9, w - .1, .5, .1).floor('#c4bab0', -w / 2, w / 2, -DEEP, .1, .05, 5, '#bbb1a8').box('#e8251a', 0, 5.2, -2.5, w - .5, .8, 5.2).box('#ffc21c', 0, 4.72, -2.5, w - .4, .18, 5.3);
+    for (const x of [-4.6, 4.6]) b.put('cyl', '#fff6dc', x, 2.35, -3.4, .4, 4.7, .4);
+    for (const x of [-2.4, 2.4]) { d.box('#8e8a90', x, .16, -1.7, 1.5, .3, 1).box('#e8251a', x, 1.05, -1.7, .95, 1.6, .6).box('#fff6dc', x, 2, -1.7, 1, .5, .64).slab(WINDOW, x, 2.02, -1.34, .7, .3, .06).slab('#fff6dc', x, 1.2, -1.38, .6, .7, .04).box(dark, x + .56, 1.2, -1.6, .1, .7, .14).box(dark, x + .62, .7, -1.5, .06, .9, .06); K.glow(x, 4.5, -1.6, '#fff0c8', 10); d.box(BULB, x, 4.6, -1.7, 1.6, .06, .5); }
+    d.slab(WINDOW, w * .28, 1.6, -DEEP + .84, 2.4, 1.5, .08).slab('#8a4a2a', -w * .28, 1.2, -DEEP + .84, 1.3, 2.4, .08); K.sign(signNo(name), 0, 5.2, .13, w * .6, .74); K.art('ad1', -w * .05, 2.4, -DEEP + .86, 3.6, .9);
+    b.lathe('#ffc21c', [[.01, 0], [.95, .35], [1.25, 1.05], [.95, 1.9], [.35, 2.9], [.01, 3.5]], 12, 0, 5.6, -2.4); d.put('ball', '#fff6dc', .5, 6.5, -1.45, .3, .8, .2); onlooker(d, R, .2, -1.5, ['#e8251a']); return;
+  }
+  if (kind == 'chai') {
+    b.box('#d98a4a', 0, 1.7, -3, w - .1, 3.4, 5.9).box('#8fa3ad', 0, 3.5, -2.2, w + .3, .16, 6.2, .06); for (let i = 0; i < 9; i++) d.box('#7b8f99', (i - 4) * w * .115, 3.64, -2.2, .1, .1, 6.2, .06);
+    d.slab('#3a2233', 0, 1.7, .03, w * .8, 2, .08).slab('#8a4a2a', 0, .55, .5, w * .82, 1.1, .8).slab('#c9a06a', 0, 1.13, .52, w * .86, .08, .9); d.lathe('#c9d2d8', [[.12, 0], [.26, .05], [.28, .25], [.14, .42], [.02, .46]], 9, -1.4, 1.17, .5).lathe('#c9d2d8', [[.2, 0], [.24, .22], [.2, .23]], 9, -.6, 1.17, .5); for (let i = 0; i < 6; i++) d.put('cyl', '#b5673a', .1 + i * .3, 1.28, .5 + i % 2 * .2, .13, .2, .13);
+    for (let i = 0; i < 4; i++) d.put('cyl', BRIGHT[i], (i - 1.5) * 1.1, 2.1, .16, .34, .44, .24); K.sign(signNo(name), 0, 3.02, .95, w * .8, .78); b.box('#5a2a1c', 0, 3.02, .85, w * .84, .9, .14); d.put('gem', BULB, 1.8, 2.5, .6, .24, .3, .24); K.glow(0, 2.4, .8, '#ffa84a', 11);
+    b.lathe('#c9d2d8', [[.5, 0], [1.25, .15], [1.45, .7], [1.05, 1.4], [.5, 1.7], [.2, 1.8], [.24, 2.05], [.01, 2.15]], 14, 0, 3.7, -2.4).put('cone', '#b4bec5', 1.65, 4.9, -2.4, .55, 1.5, .55, 0, 0, -.9).box('#8a4a2a', 0, 6.3, -2.4, 1.7, .16, .22).box('#8a4a2a', -.85, 5.85, -2.4, .16, .95, .22).box('#8a4a2a', .85, 5.85, -2.4, .16, .95, .22); onlooker(d, R, -2.6, .9); onlooker(d, R, 2.7, .9); return;
+  }
+  const garage = kind == 'garage', h = garage ? 6 : 7, wall = garage ? '#3a66c4' : '#f3e3b8', trim = garage ? '#ffc21c' : '#2f6f8f';
+  b.box(wall, 0, h / 2, -DEEP / 2, w - .1, h, DEEP).box(trim, 0, h, -DEEP / 2, w + .1, .4, DEEP + .3); K.sign(signNo(name), 0, 4.6, .3, w * .78, 1.25); b.slab('#2b1230', 0, 4.6, .14, w * .8, 1.45, .28);
+  if (garage) {
+    d.slab('#2b2230', 0, 1.85, .04, w * .64, 3.4, .08); for (let i = 0; i < 4; i++) d.slab(i % 2 ? '#7d8a94' : '#8e9aa4', 0, 3.5 - i * .17, .12, w * .64, .17, .1); for (let i = 0; i < 14; i++) d.slab(i % 2 ? '#fff6dc' : dark, (i - 6.5) * w / 14.2, 3.76, .1, w / 14.2, .26, .1);
+    for (const [x, y] of [[-3.1, 2.6], [-2.2, 2.6], [3, 2.7]]) d.put('disc', dark, x, y, .14, .8, .18, .8, Math.PI / 2).put('disc', '#c9c9c9', x, y, .16, .4, .18, .4, Math.PI / 2); for (let i = 0; i < 3; i++) d.put('disc', '#33303c', 5.6, .2 + i * .27, .6, .95, .25, .95).put('disc', '#33303c', -5.7, .2 + i * .27, .6, .95, .25, .95);
+    d.slab('#e8251a', -1.6, .7, .2, 1.5, 1.2, .5).slab('#ffc21c', -1.6, 1, .48, 1.3, .06, .04).slab('#8a5a2c', 1.7, 1, .2, 2.4, .1, .6).put('bead', '#00a39b', 1.2, 1.25, .3, .5, .4, .3).put('cyl', '#c9d2d8', 2.2, 1.25, .3, .2, .4, .2); d.box(BULB, 0, 3.05, .3, 3, .08, .16); K.glow(0, 3, .6, '#fff0c8', 13);
+    const s = '#e6edf0', y = h + 2.1; b.put('box', s, 0, y, -1.8, .75, 3.6, .4, 0, 0, .75); for (const q of [-1, 1]) { const x = -q * Math.sin(.75) * 2, v = y + q * Math.cos(.75) * 2; b.put('disc', s, x, v, -1.8, 1.9, .44, 1.9, Math.PI / 2).put('box', trim, x - q * .45, v + q * .5, -1.8, .72, .9, .5, 0, 0, .75); }
+  } else {
+    d.slab('#3a2233', 0, 1.35, .06, 2.4, 2.7, .1).slab('#c9b48f', 0, .12, .5, w * .5, .24, 1); for (const x of [-4.9, -2.9, 2.9, 4.9]) d.slab(trim, x, 1.8, .06, 1.5, 1.5, .1).slab(WINDOW, x, 1.8, .11, 1.25, 1.25, .1); for (let i = 0; i < 4; i++) d.put('cone', '#ff7a14', (i - 1.5) * 2.2 + (i > 1 ? .8 : -.8), .4, 1.3, .5, .75, .5);
+    b.box('#2b1230', 0, h + 1.75, -.9, 3, 3, .2); K.art('learner', 0, h + 1.75, -.78, 2.7, 2.7); K.glow(0, 3.4, .8, '#fff0c8', 9);
+    b.put('cyl', '#8e9aa4', w * .36, h + 1.8, -1, .12, 3.4, .12).box('#ff8a1c', w * .36 + .9, h + 3.2, -1, 1.7, .36, .05).box('#fff', w * .36 + .9, h + 2.84, -1, 1.7, .36, .05).box('#1f7a46', w * .36 + .9, h + 2.48, -1, 1.7, .36, .05);
+  }
+}
+/* Along the streets: poles with lamps, a tangle of wires, and strings of flags, bulbs, marigolds or washing across the road.
+   Local axes: +z runs along the street, the poles stand at x = 6.95 */
+const POLE = 6.95;
+function rope(d, color, a, b, sag, n = 4) { // a thin hanging line, seen from both sides
+  const at = i => { const t = i / n; return [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * sag, lerp(a[2], b[2], t)]; }, q = .035;
+  for (let i = 0; i < n; i++) { const [x, y, z] = at(i), [u, v, w] = at(i + 1); d.quad(color, [x, y - q, z], [u, v - q, w], [u, v + q, w], [x, y + q, z]).quad(color, [u, v - q, w], [x, y - q, z], [x, y + q, z], [u, v + q, w]); }
+}
+function alongStreet(K, R, i, j, way) {
+  if (!hasRoad(i, j, way)) return; const up = way == 2, go = t => K.at(up ? line(i) : line(i) + t, 0, up ? line(j) + t : line(j), up ? 0 : Math.PI / 2), { b, d } = K, grey = '#6b6470';
+  const spots = [10, 29, 48], on = up ? j + 1 < N && hasRoad(i, j + 1, 2) : i + 1 < N;
+  spots.forEach((t, n) => {
+    go(t); d.box(grey, POLE, 3.7, 0, .16, 7.4, .16).box(grey, POLE, 7, 0, 1.2, .1, .1).box(grey, 5.8, 6.3, 0, 2.3, .08, .08).box(grey, 4.75, 6.27, 0, .75, .1, .32).box(BULB, 4.75, 6.19, 0, .64, .08, .24); K.glow(4.75, 6.12, 0, '#ffb45c', 15);
+    if (R() < .35) d.box('#8e9aa4', POLE - .1, 5.5, .3, .5, .75, .45); posts.push([up ? line(i) + POLE : line(i) + t, up ? line(j) + t : line(j) - POLE, .12, 1]);
+    const next = n < 2 ? 19 : on ? 20 : 0; if (next) for (const o of [-.5, 0, .5]) rope(d, '#3a3440', [POLE + o, 7.05, 0], [POLE + o, 7.05, next], .35 + R() * .7);
+    if (R() < .6) rope(d, '#3a3440', [POLE, 6.9, 0], [-7.3, 5 + R() * 1.6, (R() - .5) * 7], .5 + R() * .6);
+  });
+  const cell = up ? [[i - 1, j], [i, j]] : [[i, j - 1], [i, j]], kinds = cell.map(([c, r]) => MAP[r]?.[c]); if (kinds.some(k => !k || OPEN[k])) return;
+  for (const f of [.34, .67]) if (R() < .8) {
+    const c = up ? [line(i), line(j) + P * f] : [line(i) + P * f, line(j)]; if (Object.keys(PLACES).some(k => Math.hypot(placeSpot(k).flat[0] - c[0], placeSpot(k).flat[1] - c[1]) < 9)) continue; // keep the view of a garage or pump clear
+    go(P * f); const homes = kinds.some(k => k == 'homes'), q = R(), what = homes && q < .4 ? 'washing' : q < .55 ? 'bulbs' : q < .7 ? 'flowers' : 'flags', hue = pick(R, ['#ffc27a', '#ff8fc0', '#ffd98a']);
+    const y = u => (what == 'washing' ? 6.3 : 6.7) + u * u * 1.1; rope(b, '#4a3a48', [-POLE, y(1) + .1, 0], [POLE, y(1) + .1, 0], 1.1, 8); for (const e of [-1, 1]) b.box(grey, e * POLE, 4.1, 0, .14, 8.2, .14);
+    if (what == 'washing') for (let k = 0; k < 7; k++) { const u = (k - 3) / 3.6, x = u * POLE, w = .5 + R() * .4, h = .7 + R() * .6, c = pick(R, BRIGHT); b.quad(c, [x - w, y(u) - h, 0], [x + w, y(u) - h, 0], [x + w, y(u), 0], [x - w, y(u), 0]).quad(c, [x + w, y(u) - h, 0], [x - w, y(u) - h, 0], [x - w, y(u), 0], [x + w, y(u), 0]); }
+    else for (let k = 0, n = what == 'flags' ? 22 : 26; k < n; k++) { const u = (k + .5) / n * 2 - 1, x = u * 6.8, h = y(u); if (what == 'flags') { const c = BRIGHT[k % 5]; b.quad(c, [x - .24, h + .06, 0], [x, h - .5, 0], [x + .24, h + .06, 0], [x, h - .5, 0]); } else if (what == 'bulbs') b.put('gem', BULB, x, h - .05, 0, .17, .2, .17); else b.put('gem', k % 2 ? '#ff8a1c' : '#ffc21c', x, h - .02, 0, .36, .36, .36); }
+    if (what == 'bulbs') for (const x of [-3.4, 0, 3.4]) K.glow(x, y(x / POLE), 0, hue, x ? 0 : 13);
+  }
+}
+function truck(K, x, z, turned, color) { // painted goods truck. Position on the flat map, turned: stands across
+  K.at(x, 0, z, turned ? Math.PI / 2 : 0); const { b, d } = K, k = '#22202b';
+  b.box(color, 0, 1.6, -2.5, 2.3, 1.7, 1.6).box('#ffc21c', 0, 2.75, -2.3, 2.4, .6, 1.6).box('#d8785a', 0, 1.9, .95, 2.4, 1.8, 4.7).box('#ffc21c', 0, 2.82, .95, 2.5, .12, 4.8).box(k, 0, .75, 0, 2, .3, 6);
+  for (const s of [-1, 1]) { for (const q of [-2.3, 1.1, 2.4]) b.put('disc', k, s * .98, .5, q, 1, .34, 1, 0, 0, Math.PI / 2); K.art('ad' + (turned ? 0 : 2), s * 1.23, 1.95, .95, 4.4, 1.1, s * Math.PI / 2); d.box(BULB, s * .8, 1.05, -3.32, .3, .3, .06).box('#e8251a', s * .95, 1, 3.33, .25, .2, .05); }
+  d.box(WINDOW, 0, 1.95, -3.31, 1.9, .8, .05).box(WINDOW, 0, 1.95, -2.7, 2.34, .7, .9).box(k, 0, .8, -3.4, 2.4, .3, .2); K.art('horn', 0, 2.2, 3.32, 2.3, .5); d.box('#ffc21c', 0, 1.45, 3.31, 2.2, .7, .04); garland(d, -1.1, 1.1, 2.5, -3.36, .3, 2);
+  for (let i = 0; i < 5; i++) b.put('bead', i % 2 ? '#d9b98a' : '#c9a673', (i % 2 - .5) * .9, 3, -.6 + i * .75, 1.3, .7, 1.2); rects.push(turned ? [x - 3.4, x + 3.4, z - 1.2, z + 1.2] : [x - 1.2, x + 1.2, z - 3.4, z + 3.4]);
 }
 function builtCell(K, R, c, r, style) {
   const [mx, mz] = cellMid(c, r);
   rects.push([mx - IN, mx + IN, mz - IN, mz + IN]);
   for (const side of 'nsew') {
     const [ox, oz, ry] = SIDE[side], up = !!ox, lim = up ? IN - DEEP : IN;
-    const mine = [...Object.entries(SHOPS).map(([key, s]) => ({ ...s, key, w: 10 })), ...CUSTOMERS.filter(q => q.gate).map(q => ({ ...q, w: q.gate[1] }))].filter(q => q.cell[0] == c && q.cell[1] == r && q.side == side).map(q => ({ ...q, t: along(side, q.f, q.w) })).sort((a, b) => a.t - b.t);
+    const mine = [...Object.entries(SHOPS).map(([key, s]) => ({ ...s, key, w: 10 })), ...Object.values(PLACES), ...CUSTOMERS.filter(q => q.gate).map(q => ({ ...q, w: q.gate[1] }))].filter(q => q.cell[0] == c && q.cell[1] == r && q.side == side).map(q => ({ ...q, t: along(side, q.f, q.w) })).sort((a, b) => a.t - b.t);
     // t runs east or south, so turn it into the building's own left-to-right
     const put = (t, w, f) => { K.at(up ? mx + ox * IN : mx + t, 0, up ? mz + t : mz + oz * IN, ry); f(w); if (R() < .4) onlooker(K.d, R, (R() - .5) * w * .7, .85); };
     const fill = (a, z) => { const n = Math.round((z - a) / 8.4); if (z - a < 1) return; const k = Math.max(1, n), w = (z - a) / k; for (let i = 0; i < k; i++) { const t = a + (i + .5) * w, end = !up && (t - w / 2 < -IN + .1 ? -1 : t + w / 2 > IN - .1 ? 1 : 0); put(t, w, () => building(K, R, w, style, end && end * (side == 'n' ? -1 : 1))); } };
@@ -223,6 +314,7 @@ function tree(K, R, x, z, solid = true, k = 1) { // tall trunks, so the camera p
   const m = K.b.base.elements, tall = (4.6 + R() * 1.6) * k;
   K.b.put('cyl', '#7a4a2b', x, tall / 2, z, .55 * k, tall, .55 * k);
   const a0 = R() * 6; for (let i = 0; i < 4; i++) K.b.put('ball', ['#3f9142', '#5cad3f', '#2f7a45'][i % 3], x + (i ? Math.cos(a0 + i * 2.1) * 1.35 : 0) * k, tall + (i ? .4 + R() * .7 : 1.7), z + (i ? Math.sin(a0 + i * 2.1) * 1.35 : 0) * k, 3.2 * k, 2.5 * k, 3.2 * k);
+  if (k > 1.15) for (let i = 0; i < 12; i++) { const q = i * .53, h = 1.6 + R() * 1.8; K.d.box('#8a6238', x + Math.cos(q) * (1.2 + R()) * k, tall - h / 2, z + Math.sin(q) * (1.2 + R()) * k, .06, h, .06); } // banyan roots
   if (solid) posts.push([m[12] + x, m[14] + z, .28 * k]);
 }
 function bench(K, x, z, ry) { K.d.box('#8a5a2c', x, .5, z, 1.8, .1, .5, 0, ry).box('#8a5a2c', x + Math.sin(ry) * -.25, .85, z + Math.cos(ry) * -.25, 1.8, .4, .08, 0, ry).box('#6e6a72', x, .24, z, 1.5, .46, .3, 0, ry); }
@@ -248,7 +340,7 @@ const cells = {
     }
     for (let i = 0; i < 5; i++) tree(K, R, (i - 2) * 9 + R() * 2, -IN + 1.2 + R(), true, .9);
     if (c == 2) { // boat club
-      const t = along('s', .35, 10); d.box('#2b1230', t, 3.35, IN - .3, 8.6, 1.2, .2); b.box('#fff6dc', t, 1.5, IN - 2, 8, 3, 3).box('#2d56b3', t, 3.1, IN - 2, 8.8, .3, 3.8); K.sign(signNo('Boat Club'), t, 3.35, IN - .18, 8.4, 1.05); d.slab('#3a2233', t, 1.2, IN - .45, 2, 2.4, .1); for (const s of [-1, 1]) d.slab('#355468', t + s * 2.6, 1.7, IN - .45, 1.6, 1.2, .1);
+      const t = along('s', .35, 10); d.box('#2b1230', t, 3.35, IN - .3, 8.6, 1.2, .2); b.box('#fff6dc', t, 1.5, IN - 2, 8, 3, 3).box('#2d56b3', t, 3.1, IN - 2, 8.8, .3, 3.8); K.sign(signNo('Boat Club'), t, 3.35, IN - .18, 8.4, 1.05); d.slab('#3a2233', t, 1.2, IN - .45, 2, 2.4, .1); for (const s of [-1, 1]) d.slab(WINDOW, t + s * 2.6, 1.7, IN - .45, 1.6, 1.2, .1);
       rects.push([mx + t - 4, mx + t + 4, mz + IN - 3.5, mz + IN - .5]);
     }
     for (let i = 0; i < 4; i++) { const x = (R() - .5) * 28 - inland * 6, z = (R() - .5) * 22, a = R() * 6, c1 = BRIGHT[i % 6]; b.box(c1, x, -.05, z, 1.3, .55, 3.2, 0, a).box('#8a5a2c', x, .1, z, 1, .3, 2.7, 0, a).put('cone', c1, x + Math.sin(a) * -1.8, -.02, z + Math.cos(a) * -1.8, .95, .9, .5, -Math.PI / 2, a, 0).box('#fff6dc', x, .3, z, 1.1, .08, .4, 0, a); }
@@ -273,7 +365,7 @@ const cells = {
     for (const s of [-1, 1]) { for (const x of [-.24, 0, .24]) d.box('#fff6dc', x, .42, s * 9.4, .07, .84, .07); d.floor('#ffffff', -1.3, 1.3, s * 8.2 - .06, s * 8.2 + .06, .055); }
     for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; d.box('#ffffff', Math.cos(a) * 18.5, .05, Math.sin(a) * 18.5, .3, .06, 1.2, 0, -a); }
     for (const [x, z] of [[-20, -20], [20, -19], [-20, 20], [20, 20], [-20.5, 3]]) tree(K, R, x, z);
-    b.box('#2b1230', 14, 3.1, 19.6, 6.4, 2.4, .2).box('#8a5a2c', 11.6, 1.2, 19.6, .2, 2.4, .2).box('#8a5a2c', 16.4, 1.2, 19.6, .2, 2.4, .2); d.box('#ffe27a', 13, 3.5, 19.48, 3, .3, .04).box('#fff', 14.4, 2.7, 19.48, 4, .3, .04); posts.push([mx + 11.6, mz + 19.6, .15], [mx + 16.4, mz + 19.6, .15]);
+    b.box('#2b1230', 14, 3.1, 19.6, 6.4, 2.4, .2).box('#8a5a2c', 11.6, 1.2, 19.6, .2, 2.4, .2).box('#8a5a2c', 16.4, 1.2, 19.6, .2, 2.4, .2); d.box('#ffe27a', 13, 3.5, 19.48, 3, .3, .04).box('#fff', 14.4, 2.7, 19.48, 4, .3, .04); posts.push([mx + 11.6, mz + 19.6, .15], [mx + 16.4, mz + 19.6, .15]); truck(K, mx - 21.2, mz - 9, false, '#2d56b3'); K.at(mx, 0, mz);
     for (const [x, z] of [[.8, 9], [-.7, -9.5], [4, -4], [-7, 2], [9, 6], [-10, -11], [12, -10]]) folk(mx + x, mz + z);
   },
   temple(K, R, c, r) {
@@ -285,7 +377,8 @@ const cells = {
     b.put('ball', '#ffc21c', -2, 14.2, 0, 1.5, 1.2, 1.5).put('cone', '#ffc21c', -2, 15.3, 0, .6, 1.5, .6).put('cyl', '#8a5a2c', -2, 16.4, 0, .1, 2.6, .1).box('#e8251a', -2, 17.2, .7, .05, .9, 1.4);
     b.box(w, 4, 4.5, 0, 5.4, .5, 7).put('dome', o, 4, 4.7, 0, 5, 4, 5.6); for (const x of [2, 6.2]) for (const z of [-3, -1.4, 1.4, 3]) b.put('cyl', '#ffd166', x, 2.75, z, .5, 3.1, .5);
     K.at(mx + 6.7, 0, mz, Math.PI / 2); K.sign(signNo('Shri Mandir'), 0, 4.5, .06, 5.6, .5); d.put('cone', '#d9a520', 0, 3.4, -.4, .7, .7, .7); K.at(mx, 0, mz);
-    for (let i = 0; i < 16; i++) d.put('ball', i % 2 ? '#ff8a1c' : '#ffc21c', 6.75, 4 - Math.sin(i / 15 * Math.PI * 4) ** 2 * .35, (i / 15 - .5) * 6.4, .3, .3, .3);
+    for (let i = 0; i < 26; i++) d.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', 6.75, 4 - Math.sin(i / 25 * Math.PI * 4) ** 2 * .35, (i / 25 - .5) * 6.4, .34, .34, .34); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { d.put('cone', '#b5602c', 7.9 + i * .05, 1.02 - i * .13, s * (2.9 + i * .5), .3, .16, .3, Math.PI).put('gem', BULB, 7.9 + i * .05, 1.18 - i * .13, s * (2.9 + i * .5), .12, .24, .12); } for (const [x, z] of [[8, 3.6], [8, -3.6], [4, 0]]) K.glow(x, 1.6, z, '#ff9a3c', 12);
+    truck(K, mx, mz + 20.6, true, '#e8257a'); K.at(mx, 0, mz);
     rects.push([mx - 7.5, mx + 9.5, mz - 6.5, mz + 6.5]);
     for (const [x, z, k] of [[-16, -15, 1.3], [-15, 15, 1.2], [15, -16, 1], [15, 17, 1]]) { tree(K, R, x, z, true, k); b.put('disc', '#d8785a', x, .3, z, 2.6 * k, .6, 2.6 * k); posts.push([mx + x, mz + z, 1.3 * k]); }
     for (const [x, z] of [[12, 3], [13, -4], [3, 11], [-6, -11], [-12, 2]]) folk(mx + x, mz + z);
@@ -298,10 +391,10 @@ const cells = {
       for (const z of [-10, 14]) b.put('cone', col, (x0 + x1) / 2, 6.75, z, 2.7, 1.1, .1, Math.PI); }
     for (const x of [-14, 0, 14]) for (const z of [-10, 14]) if (x || z < 0) { for (let i = 0; i < 7; i++) b.put('cyl', i % 2 ? '#fff6dc' : '#e8257a', x, .5 + i, z, .3, 1, .3); posts.push([mx + x, mz + z, .2]); }
     b.box('#8f2f4f', 0, .5, -15, 13, 1, 6).box('#7a1f6b', 0, 4, -17.6, 13, 6.4, .4).box('#ffc21c', 0, 7.3, -17.6, 13.4, .4, .6); K.sign(signNo('Shubh Vivah'), 0, 5.4, -17.36, 9.5, 1.3);
-    for (const s of [-1, 1]) d.box('#d11a3f', s * 1.1, 1.6, -16, 1.6, 1.2, 1).box('#ffc21c', s * 1.1, 2.7, -16.4, 1.7, 1.8, .2); for (let i = 0; i < 24; i++) d.put('ball', i % 2 ? '#ff8a1c' : '#ffc21c', (i / 23 - .5) * 12.6, 6.9 - Math.sin(i / 23 * Math.PI * 5) ** 2 * .7, -17.2, .4, .4, .4);
+    for (const s of [-1, 1]) d.box('#d11a3f', s * 1.1, 1.6, -16, 1.6, 1.2, 1).box('#ffc21c', s * 1.1, 2.7, -16.4, 1.7, 1.8, .2); for (const [x, z] of [[-8, -4], [8, -4], [0, 4], [-8, 10], [8, 10]]) K.glow(x, 6.4, z, x ? '#ff8fc0' : '#ffc27a', 15); for (let i = 0; i < 24; i++) d.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', (i / 23 - .5) * 12.6, 6.9 - Math.sin(i / 23 * Math.PI * 5) ** 2 * .7, -17.2, .4, .4, .4);
     rects.push([mx - 6.5, mx + 6.5, mz - 18, mz - 12]);
     for (const [x, z] of [[-10, -4], [10, -3], [-9, 6]]) { b.put('disc', '#fff6dc', x, 1, z, 2.4, .12, 2.4).put('cyl', '#e8257a', x, .5, z, 1.9, 1, 1.9); for (let i = 0; i < 5; i++) d.put('ball', BRIGHT[i], x + Math.cos(i * 1.3) * .7, 1.18, z + Math.sin(i * 1.3) * .7, .36, .24, .36); posts.push([mx + x, mz + z, 1.15]); }
-    for (let k = 0; k < 4; k++) for (let i = 0; i < 9; i++) d.put('ball', '#fff3a8', -14 + k * 9.3, 6.9 + Math.sin(i / 8 * Math.PI) * -.8, -9 + i * 2.8, .2, .2, .2);
+    for (let k = 0; k < 4; k++) for (let i = 0; i < 9; i++) d.put('gem', BULB, -14 + k * 9.3, 6.9 + Math.sin(i / 8 * Math.PI) * -.8, -9 + i * 2.8, .2, .2, .2);
     for (const [x, z] of [[-4, -8], [4, -7], [-6, 10], [6, 9], [12, 16], [-13, 17], [4, 1]]) folk(mx + x, mz + z);
   },
 };
@@ -317,7 +410,7 @@ function outside(K, R, k, side) { // k: segment number along the edge
     for (let i = 0; i < 26; i++) d.box('#5a4034', (i - 12.5) * P / 26, .26, -9.5, .4, .14, 2.9); for (const z of [-8.75, -10.25]) b.box('#8e9aa4', 0, .4, z, P, .16, .12);
     if (k == 2) { // station
       b.box('#e8785a', 0, 2.6, -3.4, 30, 5.2, 4.6).box('#fff6dc', 0, 5.3, -3.4, 31, .4, 5.4).box('#e8785a', 0, 6.4, -3.4, 8, 2.4, 4).put('cone', '#8f2f4f', 0, 8.6, -3.4, 10, 2.2, 5.4); K.sign(signNo('Railway Station'), 0, 4.1, -.85, 13, 1.5); b.box('#2b1230', 0, 4.1, -1.02, 13.4, 1.8, .2);
-      for (let i = 0; i < 9; i++) if (Math.abs(i - 4) > 0) d.slab('#fff6dc', (i - 4) * 3.3, 1.6, -1.06, 2, 2.8, .1).slab('#355468', (i - 4) * 3.3, 1.5, -1, 1.6, 2.5, .1); d.slab('#3a2233', 0, 1.45, -1.05, 2.8, 2.9, .12); b.put('disc', '#fff', 0, 6.7, -1.34, 1.6, .12, 1.6, Math.PI / 2);
+      for (let i = 0; i < 9; i++) if (Math.abs(i - 4) > 0) d.slab('#fff6dc', (i - 4) * 3.3, 1.6, -1.06, 2, 2.8, .1).slab(WINDOW, (i - 4) * 3.3, 1.5, -1, 1.6, 2.5, .1); d.slab('#3a2233', 0, 1.45, -1.05, 2.8, 2.9, .12); b.put('disc', '#fff', 0, 6.7, -1.34, 1.6, .12, 1.6, Math.PI / 2);
     }
     if (k > 0 && k < 4) for (let i = 0; i < 3; i++) { const x = (i - 1) * 19.3; b.box(k == 1 && !i ? '#d8342a' : '#2d56b3', x, 2.3, -9.5, 18.6, 3, 2.9).box('#e9e2d2', x, 3.9, -9.5, 18.4, .4, 2.7).box('#ffc21c', x, 1.5, -8.02, 18.6, .24, .06).box('#22202b', x, .7, -9.5, 15, .5, 2); for (let w = 0; w < 8; w++) d.box('#22303c', x + (w - 3.5) * 2.15, 2.75, -8.03, 1.4, .95, .05); }
     for (let i = 0; i < 5; i++) tree(K, R, (i - 2) * 12 + R() * 5, -16 - R() * 8, false);
@@ -327,14 +420,14 @@ function outside(K, R, k, side) { // k: segment number along the edge
   for (let i = 0; i < 7; i++) { const x = (i - 3) * P / 7; b.box(pick(R, ['#f0d3a4', '#ffb999', '#bfe0d8', '#fbe0a0']), x, .7, -.3, P / 7 - .2, 1.4, .26).box('#fff6dc', x, 1.44, -.3, P / 7, .14, .4); if (R() < .5) d.slab(pick(R, BRIGHT), x, .8, -.16, 4.4, .7, .03); }
   for (let i = 0; i < 7; i++) tree(K, R, (i - 3) * 8.2 + R() * 4, -3.4 - R() * 9, false, .9 + R() * .4);
   for (let i = 0; i < 2; i++) if (R() < .75) { const x = (i - .5) * 30 + R() * 6, c = pick(R, WALLS.homes); b.box(c, x, 1.9, -17, 7, 3.8, 6).put('cone', '#c8603a', x, 4.8, -17, 11, 2.4, 9.5); d.slab('#8a4a2a', x, 1.1, -13.98, 1.2, 2.2, .1); }
-  if (k == 2) { b.box('#8a5a2c', -7, 2, -1.2, .3, 4, .3).box('#8a5a2c', 7, 2, -1.2, .3, 4, .3).box(pick(R, ['#e8257a', '#00837f']), 0, 5.2, -1.2, 16, 3.6, .2); K.sign(side == 'n' ? 1 : side == 'e' ? 4 : 7, 0, 5.2, -1.08, 15, 1.9); }
+  if (k == 2) { b.box('#8a5a2c', -7, 2, -1.2, .3, 4, .3).box('#8a5a2c', 7, 2, -1.2, .3, 4, .3).box(pick(R, ['#e8257a', '#00837f']), 0, 5.2, -1.2, 16, 3.6, .2); K.art(side == 'n' ? 'ad0' : side == 'e' ? 'ad1' : 'ad2', 0, 5.2, -1.08, 13.6, 3.4); }
 }
 
 /* ---------- Put it together, a piece at a time so the page can show progress ---------- */
 export const group = new THREE.Group(), parts = []; // parts: { x, z, detail } for hiding far away details
 export { FOLK, LAKE };
 function finishBlock(K, x, z) {
-  const g = new THREE.Group(), main = K.b.mesh(), detail = K.d.p.length ? K.d.mesh(false) : null; g.add(main); if (detail) g.add(detail); if (K.s.p.length) g.add(K.s.mesh());
+  const g = new THREE.Group(), main = K.b.mesh(true, WALL), detail = K.d.p.length ? K.d.mesh(false, WALL) : null; g.add(main); if (detail) g.add(detail); if (K.s.p.length) g.add(K.s.mesh());
   group.add(g); const w = warp(x, z); parts.push({ x: w[0], z: w[1], g, detail });
 }
 function ground() {
@@ -343,11 +436,11 @@ function ground() {
     const x = line(i), z0 = i == 3 ? line(1) - ROAD : -E; b.floor('#8b7d80', x - ROAD, x + ROAD, z0, E, 0, 6, '#87797d'); if (i == 3) b.floor('#8b7d80', x - ROAD, x + ROAD, -E, line(0) + ROAD, 0, 6, '#87797d');
     if (i < N) for (let j = 0; j <= N; j++) b.floor('#8b7d80', x + ROAD, x + P - ROAD, line(j) - ROAD, line(j) + ROAD, 0, 6, '#87797d');
   }
-  const side = '#d8b184', side2 = '#d2a97b', kerb = '#f3dfb8';
+  const side = '#d8b184', side2 = '#d2a97b';
   for (const s of [-1, 1]) b.floor(side, s < 0 ? -HALF - FACE : HALF + ROAD, s < 0 ? -HALF - ROAD : HALF + FACE, -HALF - FACE, HALF + FACE, .03, 8, side2).floor(side, -HALF - ROAD, HALF + ROAD, s < 0 ? -HALF - FACE : HALF + ROAD, s < 0 ? -HALF - ROAD : HALF + FACE, .03, 8, side2);
   MAP.forEach((row, r) => row.forEach((kind, c) => {
     const [x, z] = cellMid(c, r), q = ROADIN; if (!OPEN[kind]) b.floor(side, x - q, x + q, z - q, z + q, .03, 8, side2);
-    const n = 6; for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const t = -q + (i + .5) * 2 * q / n, l = 2 * q / n; b.box(i % 2 ? kerb : '#e6cd9f', x + t, .05, z + s * q, l, .14, .32); if (!(kind == 'lake' && (c == 2 ? s > 0 : s < 0))) b.box(i % 2 ? kerb : '#e6cd9f', x + s * q, .05, z + t, .32, .14, l); }
+    const n = 6; for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const t = -q + (i + .5) * 2 * q / n, l = 2 * q / n; b.box(KERB, x + t, .05, z + s * q, l, .16, .32); if (!(kind == 'lake' && (c == 2 ? s > 0 : s < 0))) b.box(KERB, x + s * q, .05, z + t, .32, .16, l); }
   }));
   for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) for (const d of [1, 2]) if (hasRoad(i, j, d)) {
     const x = line(i), z = line(j), up = d == 2, strip = (a, l, o, w) => up ? b.floor('#fff6dc', x + o - w / 2, x + o + w / 2, z + a, z + a + l, .014, 9) : b.floor('#fff6dc', x + a, x + a + l, z + o - w / 2, z + o + w / 2, .014, 9);
@@ -355,23 +448,14 @@ function ground() {
     if (i > 0 && j > 0 && i < N && j < N) for (const a of [6.6, P - 8.8]) for (let o = -4.4; o <= 4.5; o += 1.1) strip(a, 2.2, o, .55); // zebra crossings
   }
   for (let i = 0; i < 90; i++) { const up = R() < .5, l = line(R() * (N + 1) | 0) + (R() - .5) * 8, t = (R() - .5) * 2 * HALF, x = up ? l : t, z = up ? t : l; if (onRoad(x, z)) b.put('disc', R() < .5 ? '#7c6f74' : '#94868a', x, .006, z, 1 + R() * 2, .01, 1 + R() * 2.4); }
-  const m = b.mesh(false); m.renderOrder = 30; group.add(m);
+  const m = b.mesh(false, GROUND); m.renderOrder = 30; group.add(m);
   const base = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#c9b57a' })); base.position.y = -.9; base.renderOrder = 31; group.add(base);
 }
-function bunting() {
-  const b = new Build({ bend: warp }), R = rng(9), flags = ['#e8257a', '#ffc21c', '#00a39b', '#fff6dc', '#ff8a1c'];
-  const built = (c, r) => c >= 0 && r >= 0 && c < N && r < N && !OPEN[MAP[r][c]];
-  for (let i = 1; i < N; i++) for (let k = 0; k < N; k++) for (const up of [0, 1]) if (up ? built(i - 1, k) && built(i, k) : built(k, i - 1) && built(k, i)) for (const f of [.32, .68]) if (R() < .75) {
-    const t = line(k) + P * f; b.at(up ? line(i) : t, 0, up ? t : line(i), up ? 0 : Math.PI / 2);
-    for (const e of [-1, 1]) b.put('cyl', '#6e6a72', e * 6.95, 4.2, 0, .17, 8.4, .17).box('#6e6a72', e * 6.95, 8.1, 0, 1, .1, .1);
-    for (let q = 0; q < 22; q++) { const u = q / 21 * 2 - 1, y = 6.9 + u * u * 1.2; b.box('#4a3a48', u * 6.9, y + .1, 0, .68, .03, .03).put('cone', flags[q % 5], u * 6.7, y - .16, 0, .42, .5, .05, Math.PI); }
-  }
-  const m = b.mesh(); group.add(m);
-}
+export const airways = () => { const at = (x, y, z) => { const w = warp(x, z); return [w[0], y, w[1]]; }; return [[at(...[cellMid(0, 2)[0], 13, cellMid(0, 2)[1]]), at(cellMid(2, 2)[0], 11, cellMid(2, 2)[1]), at(cellMid(1, 1)[0], 13, cellMid(1, 1)[1]), at(cellMid(3, 0)[0], 10, cellMid(3, 0)[1])], [at(cellMid(3, 3)[0], 21, cellMid(3, 3)[1]), at(cellMid(0, 1)[0], 19, cellMid(0, 1)[1]), at(cellMid(1, 3)[0], 22, cellMid(1, 3)[1]), at(cellMid(0, 4)[0], 20, cellMid(0, 4)[1]), at(cellMid(4, 0)[0], 21, cellMid(4, 0)[1]), at(cellMid(2, 1)[0], 23, cellMid(2, 1)[1])]]; };
 export function* build() {
-  const total = N * N + 4 * N + 2; let n = 0;
-  ground(); yield ++n / total; bunting(); yield ++n / total;
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const K = new Block(), R = rng(r * 131 + c * 17 + 5), kind = MAP[r][c]; cells[kind] ? cells[kind](K, R, c, r) : builtCell(K, R, c, r, kind); finishBlock(K, ...cellMid(c, r)); yield ++n / total; }
+  const total = N * N + 4 * N + 1; let n = 0;
+  ground(); yield ++n / total;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const K = new Block(), R = rng(r * 131 + c * 17 + 5), kind = MAP[r][c]; cells[kind] ? cells[kind](K, R, c, r) : builtCell(K, R, c, r, kind); const Q = rng(r * 57 + c * 311 + 3); alongStreet(K, Q, c, r, 1); alongStreet(K, Q, c, r, 2); if (c == N - 1) alongStreet(K, Q, N, r, 2); if (r == N - 1) alongStreet(K, Q, c, N, 1); finishBlock(K, ...cellMid(c, r)); yield ++n / total; }
   for (const side of 'nsew') for (let k = 0; k < N; k++) { const K = new Block(), [ox, oz] = SIDE[side], t = (k + .5) * P - HALF, R = rng(k * 7 + side.charCodeAt(0)); outside(K, R, k, side); finishBlock(K, ox ? ox * (HALF + 20) : t, ox ? t : oz * (HALF + 20)); yield ++n / total; }
 }
 export function cull(x, z) { for (const p of parts) { const d = Math.hypot(p.x - x, p.z - z); p.g.visible = d < 195; if (p.detail) p.detail.visible = d < 84; if (p.g.visible) for (const m of p.g.children) m.renderOrder = 1 + (d / 15 | 0); } } // near blocks are drawn first, so what they hide costs nothing }
@@ -387,7 +471,7 @@ export function mapPicture() {
   const tint = { homes: '#f3c9a5', market: '#f6b08a', new: '#d9cfe0', garden: '#86c25a', maidan: '#e2bb82', temple: '#ffcf8a', tent: '#f3a3b8', lake: '#8cc063' };
   MAP.forEach((row, r) => row.forEach((kind, c) => { const [x, z] = cellMid(c, r), q = ROADIN; area(tint[kind], x - q, x + q + (kind == 'lake' && c == 2 ? 2 * ROAD + 1 : 0), z - q, z + q); }));
   g.fillStyle = '#4bb3d8'; g.beginPath(); for (let i = 0; i < 64; i++) { const u = Math.cos(i / 64 * TAU), v = Math.sin(i / 64 * TAU); g.lineTo(...go(LAKE.x + Math.sign(u) * Math.abs(u) ** .5 * LAKE.a, LAKE.z + Math.sign(v) * Math.abs(v) ** .5 * LAKE.b)); } g.fill();
-  for (const [x, z, r] of posts) { g.fillStyle = r > 2 ? '#e8785a' : '#4d9e3f'; g.beginPath(); g.arc(...go(x, z), (r > 2 ? 2.6 : 2) * PIC, 0, TAU); g.fill(); }
+  for (const [x, z, r, pole] of posts) { if (pole) continue; g.fillStyle = r > 2 ? '#e8785a' : '#4d9e3f'; g.beginPath(); g.arc(...go(x, z), (r > 2 ? 2.6 : 2) * PIC, 0, TAU); g.fill(); }
   for (const [a, b, d, e] of rects) if (b - a < 30) area('#e8785a', a, b, d, e);
   return c;
 }

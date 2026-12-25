@@ -3,7 +3,8 @@
 Physics-comedy delivery game. Four friends on one scooter deliver wobbly food around a small open Indian town. Ride anywhere, follow the map.
 Current stage: single-player prototype. The only question it has to answer is "do people hit Try again without being asked?"
 
-## Where things stand (25 Dec 2026)
+## Where things stand (26 Dec 2026)
+- 26 Dec 2026, asked for by the owner: better light, a more Indian city, petrol, police and licence, garage, stunts, a smaller HUD and an analog stick. `BRIEF.md` is the plan for this and holds the list of ideas for later. Ask the owner which idea comes next.
 - 25 Dec 2026, asked for by the owner: the straight street with the fridge became an open city with a map, customers and six small deliveries. The list of things to deliver will grow later.
 - The old straight-street game is kept, playable, in `old-street/` (open `/old-street/`). Do not edit it.
 - The city version has not been playtested by a person yet, so its feel, timing and difficulty are only tuned with the automatic riders. Ask what the owner thinks first.
@@ -16,6 +17,7 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 
 ## Files
 - `ART-PLAN.md`: agreed look and the order of art work. Read before touching any model.
+- `BRIEF.md`: what the game is aiming for (Crazy Taxi energy, our own look), the rules for new systems, and ideas for later. Take the feel only, never names, music or art from other games.
 - `START-HERE.md`: how to play, and how to change the game from a phone.
 - `tests/drive.py`: automatic riders and checks, see Testing.
 - `index.html`: page, HUD, start, end, pause and map screens, styles. Loads three.js 0.160.0 from jsDelivr through an import map.
@@ -23,9 +25,10 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - `friends.js`: how the characters move and pull faces. Shared by the game and the viewer.
 - `models/`: exported `.glb` files, made by the scripts. Do not edit by hand.
 - `game.js`: riding, street life, orders, crash, camera, sound, input, screens. ES modules, no build step. Sections are marked with `/* ---------- */` headers.
-- `orders.js`: the deliveries, shops and customers. This is the file to grow.
+- `orders.js`: the deliveries, shops, customers, places (petrol pumps, chai, garage, licence office), police posts, ramps, prices, upgrades, paints and extras. This is the file to grow.
 - `city.js`: the map, buildings, landmarks, what is solid, `route()` and the map picture.
-- `things.js`: models made in code: the six deliveries (`DRAW`), people, vehicles, animals. `kit.js`: small shared tools and `Build`.
+- `sky.js`: time of day, sun, clouds, stars, lamps, birds and kites. One day lasts 800 seconds.
+- `things.js`: models made in code: the six deliveries (`DRAW`), people, vehicles, animals, and the scooter with its upgrades. `kit.js`: small shared tools, `Build`, and the surface of walls and roads.
 - `old-street/`: the first version with the fridge.
 
 ## Run
@@ -43,6 +46,12 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - A new delivery: add it to `ITEMS` and `SHOPS` in `orders.js` and draw it in `DRAW` in `things.js`, same name. `steady`, `sway`, `jolt` and `fragile` make it easy or hard. `half` must match the drawing.
 - A new customer: one line in `CUSTOMERS`. Places are a side and fraction of a city cell, run the `map` test afterwards.
 - The city: `MAP` in `city.js` is a 5 by 5 grid of block types, 58 m per block. Everything is laid out flat, then `warp()` bends it so streets curve. "Flat" positions are for the layout and solid things, world positions for riding. Use `warp()` and `unwarp()` between them.
+- Colours that mean something (in `kit.js`): shapes painted `WINDOW` or `BULB` glow at night, `KERB` becomes yellow and black stripes.
+- Signs, posters and rangolis are drawn into one shared picture (`ART` in `city.js`, 1024 x 2048). Hindi text needs its letters loaded first, see `document.fonts.load`.
+- Places: `PLACES` in `orders.js`, what each one does is `DOOR` and `enter()` in `game.js`. Police: `police()` and `caught()`. They stop only riders over 40 km/h or without a licence, never before the second delivery, and a fine never takes money below zero. No bribes. Garage: `UPGRADES` in `orders.js`, `up()` reads the level.
+- The game can never get stuck: with no petrol the friends push, and a pump gives some petrol even without money. Keep it so.
+- Saved game: new fields go into `FRESH()`, `tidy()` repairs old saves.
+- Controls: the stick gives `input.steer` (-1 to 1) and `input.gas` (0 to 1), pulling it down brakes. It moves to where the thumb lands. Gas, brake and horn buttons and the keys still work.
 - Cows, carts, potholes, breakers and goats: the block under "Street life" in `game.js`. Same places every time. More of them wake up as `save.done` grows (`busy()`).
 - People in open places always jump clear and can never be hit. Keep it so.
 - Models: each `...Mesh` faces -z and has a `half` size used for crash physics. Swap for Blender `.glb` files one at a time.
@@ -51,9 +60,9 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - `keepSmooth()` lowers sharpness on slow devices, and undoes it when it does not help (battery savers cap at 30 fps).
 
 ## Testing
-Run `python3 tests/drive.py` after changing tuning, the city or orders (needs `pip install playwright` and `playwright install chromium`). Parts can run side by side: `map screens`, `shift`, `wander`, `biryani pizza`, `dabba eggs`, `cake fish`. All of them together take about two minutes.
-- `map`: every shop and door is on the street, free, and reachable. `screens`: every button and the full pick up, drop, retry, deliver, pay cycle. `shift`: 8 minutes of work. `wander`: random riding, nobody may get stuck, leave town or touch a person. All must show no problems.
-- Baseline, on time out of careful 12, novice 9, racer 6: biryani 9/8/5, pizza 12/9/6, dabba 10/7/4, eggs 9/7/4, cake 8/4/5, fish 10/6/2. Shift: 9 to 11 deliveries. Results move a little with every change. Careless riders should sometimes drop the harder items (`tip`), careful ones rarely.
+Run `python3 tests/drive.py` after changing tuning, the city or orders (needs `pip install playwright` and `playwright install chromium`). Parts can run side by side: `map screens`, `town`, `shift`, `wander`, `biryani pizza`, `dabba eggs`, `cake fish`. All of them together take about two minutes.
+- `map`: every shop and door is on the street, free, and reachable. `screens`: every button and the full pick up, drop, retry, deliver, pay cycle. `town`: petrol, chai, police and chases, licence test, garage, jumps, old saves. `shift`: 8 minutes of work, with petrol and police. `wander`: random riding, nobody may get stuck, leave town or touch a person. All must show no problems.
+- Baseline, on time out of careful 12, novice 9, racer 6: biryani 10/7/6, pizza 8/6/6, dabba 7/8/5, eggs 8/5/2, cake 11/6/3, fish 7/6/0 (26 Dec 2026, one run moves by 2 or 3 either way). Shift: 8 to 11 deliveries, about 2 petrol stops and 2 police stops. Most on screen: 128 draw calls, 187,000 triangles. Results move a little with every change. Careless riders should sometimes drop the harder items (`tip`), careful ones rarely.
 - `window.EK` exposes `G` (state), `input`, `start()`, `step()`, `newJob(kind)`, `reset(place, job)`. Set `EK.manual = true` to stop the draw loop, then call `EK.step()` in a loop to simulate fast. These are simulated riders, not proof that it is fun or fair for people.
 
 ## Roadmap gates
