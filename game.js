@@ -9,6 +9,7 @@ import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL
 import * as daily from './daily.js';
 import { makeScooter } from './scooter.js';
 import { itemMesh, rider, spawn, policeBike, rivalBike, flagGate } from './things.js';
+import { makeTraffic, live } from './traffic.js';
 import { makeRail } from './rail.js';
 import { makeMess } from './crash.js';
 import { makeBand } from './music.js';
@@ -114,7 +115,8 @@ let G = { mode: 'load', clock: 0, tilt: 0, x: 0, z: 0, h: 0, v: 0, y: 0, vy: 0, 
 const START = (() => { const s = city.shopSpot('biryani'), f = [s.flat[0], s.flat[1] + 44], w = warp(...f); return { x: w[0], z: w[1], h: heading(...bendDir(...f, 0, -1)), flat: f }; })();
 const still = [], goats = [], autos = [], folk = [], nakas = [];
 const near = (o, d) => Math.abs(o.x - G.x) < d && Math.abs(o.z - G.z) < d;
-function put(o, k) { o.k = k; o.m = spawn(k == 'cow' && o.tone ? 'cow2' : k == 'auto' && o.i % 2 ? 'auto2' : k); o.m.visible = false; o.wait = 0; scene.add(o.m); return o; }
+let herd = 0; const ALIVE = { cow: 1, goat: 1, auto: 1 };
+function put(o, k) { o.k = k; o.m = ALIVE[k] ? makeTraffic(k, k == 'cow' ? +!!o.tone + 2 * herd++ : k == 'auto' ? o.i : herd++) : spawn(k); o.m.visible = false; o.wait = 0; scene.add(o.m); return o; }
 function fix(o) { [o.x, o.z] = warp(...o.f); o.m.position.set(o.x, 0, o.z); o.m.rotation.y = -o.h; return o; }
 { // same places every time, so you learn the town
   const onStreet = ({ i, j, d, t }, off) => d == 2 ? [line(i) + off, line(j) + t] : [line(i) + t, line(j) + off], along = (q, f) => heading(...bendDir(...f, q.d == 2 ? 0 : 1, q.d == 2 ? 1 : 0));
@@ -634,9 +636,12 @@ function place(dt) {
   act(dt || .016); const push = save.fuel <= 0 && G.mode == 'ride' && !G.busy; crew[3].m.visible = !push; pusher.visible = push;
   if (push) { const w = Math.min(1, Math.abs(G.v) / 3), s = Math.sin(G.clock * 11); pusher.position.set(G.x - Math.sin(G.h) * 2.15, .9 + Math.abs(s) * .07 * w, G.z + Math.cos(G.h) * 2.15); pusher.rotation.set(-.28 * w, -G.h, s * .06 * w, 'YXZ'); if (pusher.mesh) { pusher.position.set(G.x - Math.sin(G.h) * 2.3, .94 + Math.abs(s) * .03 * w, G.z + Math.cos(G.h) * 2.3); pusher.rotation.x = 0; shove(pusher, G.clock, w); } else pusher.arms.forEach(a => a.rotation.x = 1.5); }
   const show = (o, on) => { o.m.visible = on && near(o, 105); return o.m.visible; };
-  for (const o of still) if (show(o, awake(o)) && o.k == 'cow') o.m.rotation.z = Math.sin(G.clock * 1.4 + o.x) * .015;
-  for (const g of goats) if (show(g, g.live)) { g.m.position.set(g.x, g.moving ? Math.abs(Math.sin(G.clock * (g.scared > 0 ? 18 : 11) + g.z)) * .1 : 0, g.z); const d = g.go || 1, q = heading(...bendDir(...g.base, g.up ? d : 0, g.up ? 0 : d)); g.h = q + Math.PI / 2; g.m.rotation.y = -g.h; }
-  for (const o of autos) if (show(o, !!o.a)) { o.m.position.set(o.x, Math.abs(Math.sin(G.clock * 13 + o.i)) * .015, o.z); o.m.rotation.y = -o.h; }
+  const see = G.mode == 'crash' ? G.mid : G, now = G.clock + (G.after || 0), far = o => Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
+  for (const o of still) if (show(o, awake(o)) && o.k == 'cow') live(o, dt, now, see, far(o));
+  for (const g of goats) if (show(g, g.live)) { // turns to where it is going
+    const d = Math.abs(g.moving) > .001 ? Math.sign(g.moving) : g.go || 1, q = heading(...bendDir(...g.base, g.up ? d : 0, g.up ? 0 : d)); g.h = q; g.face = g.face === undefined ? q : g.face + turnTo(g.face, q) * (1 - Math.exp(-9 * dt)); g.m.position.set(g.x, 0, g.z); g.m.rotation.y = -(g.face + Math.PI / 2); live(g, dt, now, see, far(g));
+  }
+  for (const o of autos) if (show(o, !!o.a)) { o.m.position.set(o.x, 0, o.z); o.m.rotation.y = -o.h; live(o, dt, now, see, far(o)); }
   for (const p of folk) if (show(p, true)) { p.m.position.set(p.x, (p.base || 0) + Math.sin(p.jump * Math.PI) * .7, p.z); if (p.k == 'cop') p.m.arms.forEach((a, i) => a.rotation.x = chat && p.talk ? (i ? 1.2 + Math.sin(performance.now() / 260) * .35 : .3) : G.cop && near(p, 30) ? (i ? 2.9 + Math.sin(G.clock * 12) * .3 : 1.5) : .2); if (near(p, 14)) p.h += turnTo(p.h, heading(G.x - p.x, G.z - p.z)) * .08; p.m.rotation.y = -p.h; }
   mess.draw(dt, crew, sat, camera.position);
   wind.blow(dt); if (G.mode == 'ride' && G.y <= 0 && (dustT -= dt) < 0 && (G.road === false ? G.v > 5 : input.brake && G.v > 7)) { dustT = .06; puff(G.x - Math.sin(G.h), .08, G.z + Math.cos(G.h), 2, G.road ? .2 : .42, G.road ? '#b9aea9' : undefined); }
@@ -955,7 +960,7 @@ function takeThumbs() { // little pictures of the food for the cards and the map
   renderer.setPixelRatio(r); size();
 }
 // Handle for automated tests and for Claude Code: EK.G is the live state, EK.step() advances 1/60 s.
-const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, daily, startRun, backToWork, SPECIALS, RACES, rail, onTrack, get run() { return run; }, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
+const EK = window.EK = { place, T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, daily, startRun, backToWork, SPECIALS, RACES, rail, onTrack, get run() { return run; }, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
   callFolk(); sky.lamps(city.LAMPS); birds = makeBirds(scene, ...city.airways()); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });

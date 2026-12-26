@@ -9,7 +9,7 @@ const DARK = '#22202b', CHROME = '#dfe5ea', CREAM = '#fff0cf', RUBBER = '#1d1b23
 const MATT = 0, PAINT = .5, METAL = 1; // how much of the sky each surface mirrors
 
 /* ---------- Painted art, one picture for everything: x, y, width, height in a 1024 x 1024 picture. Empty parts let the paint show ---------- */
-const ART = { right: [0, 0, 512, 256], left: [512, 0, 512, 256], shield: [0, 256, 384, 384], plate: [384, 256, 256, 112], flap: [384, 368, 256, 192], dial: [640, 256, 128, 128], lamp: [768, 256, 128, 128], horn: [896, 256, 128, 128], seat: [0, 640, 1024, 224], tail: [640, 512, 256, 128], tank: [896, 512, 128, 128] };
+const ART = { right: [0, 0, 512, 256], left: [512, 0, 512, 256], shield: [0, 256, 384, 384], plate: [384, 256, 256, 112], flap: [384, 368, 256, 192], dial: [640, 256, 128, 128], lamp: [768, 256, 128, 128], horn: [896, 256, 128, 128], seat: [0, 640, 1024, 224], tail: [640, 512, 256, 128], tank: [896, 512, 128, 128], auto0: [0, 864, 256, 160], auto1: [256, 864, 256, 160], auto2: [512, 864, 256, 160], auto3: [768, 864, 256, 160] }; // auto: the backs of the autos, see traffic.js
 function drawArt(g) {
   g.clearRect(0, 0, 1024, 1024); const inside = (k, f) => { const [x, y, w, h] = ART[k]; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(w, h); g.restore(); };
   const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }, line = (c, w, f) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); f(); g.stroke(); };
@@ -35,17 +35,21 @@ function drawArt(g) {
     g.fillStyle = '#5b1230'; g.fillRect(0, 0, w, h); for (let i = -4; i < 24; i++) { line('rgba(30,2,14,.75)', 6, () => { g.moveTo(i * 56, 0); g.lineTo(i * 56 + h, h); g.moveTo(i * 56 + h, 0); g.lineTo(i * 56, h); }); line('rgba(255,170,200,.3)', 2, () => { g.moveTo(i * 56 + 5, 0); g.lineTo(i * 56 + h + 5, h); g.moveTo(i * 56 + h + 5, 0); g.lineTo(i * 56 + 5, h); }); }
     for (const y of [26, h - 26]) line(CREAM, 9, () => { g.moveTo(0, y); g.lineTo(w, y); }); g.save(); g.translate(690, 118); g.rotate(.16); g.fillStyle = '#a7adb8'; g.fillRect(-62, -22, 124, 44); g.rotate(-.9); g.fillStyle = '#bcc2cc'; g.fillRect(-58, -20, 116, 40); g.restore();
   });
+  [['बुरी नज़र वाले', 'चाय पी ले', '#fff0cf', '#e8257a'], ['सब्र करो', 'सब पहुँचेंगे', '#ffc21c', '#22202b'], ['मैं भी', 'लेट हूँ', '#22202b', '#ffc21c'], ['माँ का', 'आशीर्वाद', '#fff0cf', '#00837f']].forEach(([a, c, paper, ink], i) => inside('auto' + i, (w, h) => { // what autos tell the traffic behind them
+    g.fillStyle = paper; g.fillRect(0, 0, w, h); line(ink, 7, () => g.rect(9, 9, w - 18, h - 18)); line('#e8251a', 3, () => g.rect(17, 17, w - 34, h - 34)); const edge = paper == '#22202b' ? '#7a1f3a' : '#fff'; word(a, w / 2, h * .34, a.length > 9 ? 44 : 56, ink, edge); word(c, w / 2, h * .7, c.length > 9 ? 46 : 56, i % 2 ? '#e8251a' : ink, edge);
+    for (const s of [-1, 1]) flower(w / 2 + s * (w / 2 - 24), 24, 17);
+  }));
   inside('tail', (w, h) => { g.fillStyle = '#d3121c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 12; i++) for (let j = 0; j < 6; j++) dot(11 + i * 22, 11 + j * 22, 7, '#ff5a4a'); });
   inside('tank', (w, h) => { line('#fff6dc', 9, () => { g.moveTo(18, 18); g.lineTo(w - 18, h - 18); g.moveTo(w - 18, 18); g.lineTo(18, h - 18); }); });
 }
 let art; function picture() {
   if (art) return art; const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); drawArt(g); art = new THREE.CanvasTexture(c); art.colorSpace = THREE.SRGBColorSpace; art.anisotropy = 4;
-  Promise.all([document.fonts?.load('40px Modak', 'एकचार'), document.fonts?.load('800 40px "Baloo 2"', 'EK 4')]).then(() => { drawArt(g); art.needsUpdate = true; }).catch(() => {}); return art;
+  Promise.all([document.fonts?.load('40px Modak', 'एकचारबुरीनज़'), document.fonts?.load('800 40px "Baloo 2"', 'EK 4')]).then(() => { drawArt(g); art.needsUpdate = true; }).catch(() => {}); return art;
 }
 
 /* ---------- Surface: glossy paint and chrome that mirror a simple sky, lamps that glow ---------- */
 const brake = { value: 0 };
-let skin; function surface() {
+let skin; export function surface() {
   if (skin) return skin; skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 });
   skin.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uArt: { value: picture() }, uNight: air.night, uBrake: brake });
@@ -64,7 +68,7 @@ let skin; function surface() {
 
 /* ---------- Shapes ---------- */
 const rgb = new Map(), tone = c => { if (!rgb.has(c)) rgb.set(c, new THREE.Color(c)); return rgb.get(c); };
-class Body {
+export class Body {
   constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.l = []; this.i = []; this.rough = []; }
   // A smooth sheet: f(u, v) gives a point, u and v go from 0 to 1. art: part of the picture and how u, v lie on it
   sheet(nu, nv, f, color, look = PAINT, { art, flip, glow = 0, both } = {}) {

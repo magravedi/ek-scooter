@@ -1,4 +1,4 @@
-/* Models made in code: the six deliveries, block people, animals and vehicles. The scooter is in scooter.js.
+/* Models made in code: the six deliveries, block people, motorbikes and things on the road. The scooter is in scooter.js, autos and animals in traffic.js.
    Any of these can be replaced by a Blender .glb later. Keep the same size and facing (-z is forward). */
 import * as THREE from 'three';
 import { Build, rng } from './kit.js';
@@ -160,32 +160,6 @@ function nakaMesh() { // police barricade, stands along the kerb
   const b = new Build(); for (const z of [-.95, .95]) b.box('#8e9aa4', 0, .5, z, .5, .07, .1).box('#8e9aa4', -.2, .3, z, .06, .6, .06).box('#8e9aa4', .2, .3, z, .06, .6, .06).box('#8e9aa4', 0, .7, z, .07, 1.3, .07);
   for (let i = 0; i < 6; i++) b.box(i % 2 ? '#fff' : '#e8251a', 0, .45, (i - 2.5) * .33, .06, .22, .33).box(i % 2 ? '#ffc21c' : '#2d56b3', 0, 1.15, (i - 2.5) * .33, .06, .42, .33); return b.mesh();
 }
-function cowMesh(tone) {
-  const b = new Build(), w = tone ? '#c98b56' : '#fbf4e4', d = '#6b4a35';
-  b.box(w, 0, 1.02, 0, 1.55, .72, .68).put('ball', w, -.5, 1.42, 0, .5, .4, .46);
-  for (const x of [-.6, .6]) for (const z of [-.2, .2]) b.box(w, x, .36, z, .16, .72, .16).box(d, x, .05, z, .18, .1, .18);
-  b.box(w, -1.02, 1.36, 0, .52, .36, .34, 0, 0, .25).box('#e9b9a2', -1.3, 1.27, 0, .14, .24, .3);
-  for (const z of [-.2, .2]) b.box(w, -.88, 1.5, z * 1.35, .1, .1, .26).put('cone', '#e8257a', -.86, 1.7, z * .7, .1, .34, .1).box('#1b1020', -1.12, 1.45, z * .88, .07, .08, .02);
-  b.put('disc', '#ff8a1c', -.76, 1.2, 0, .62, .1, .62, 0, 0, 1.1).box(d, .8, 1, 0, .06, .7, .06, 0, 0, .1);
-  if (!tone) b.box('#a8714a', .25, 1.1, .345, .5, .36, .02).box('#a8714a', .3, 1.1, -.345, .6, .3, .02);
-  return b.mesh();
-}
-function goatMesh() {
-  const b = new Build(), w = '#5a4034';
-  b.box(w, 0, .56, 0, .74, .36, .32).box('#f4ead6', .2, .58, 0, .24, .37, .33);
-  for (const x of [-.27, .27]) for (const z of [-.1, .1]) b.box(w, x, .2, z, .08, .4, .08);
-  b.box(w, -.46, .86, 0, .3, .24, .2, 0, 0, .3).box('#f4ead6', -.52, .68, 0, .07, .16, .06).put('cone', '#e6d9b8', -.36, 1.05, .06, .06, .22, .06, 0, 0, -.5).put('cone', '#e6d9b8', -.36, 1.05, -.06, .06, .22, .06, 0, 0, -.5);
-  return b.mesh();
-}
-function autoMesh(g = '#1f7a46') {
-  const b = new Build(), y = '#ffc21c', d = '#22202b';
-  b.box(g, 0, .62, .25, 1.36, .62, 1.7).box(g, 0, .6, -.85, .9, .56, .6).box(y, 0, 1.84, .1, 1.42, .16, 2.05).box(y, 0, 1.4, 1.05, 1.36, .8, .1);
-  for (const x of [-.63, .63]) b.box(y, x, 1.35, -.72, .08, .95, .08).box(y, x, 1.35, .55, .06, .9, .08);
-  b.box('#bfe6ea', 0, 1.4, -.86, 1.16, .7, .03, -.12).box('#7b2b2b', 0, 1, .75, 1.2, .5, .24).box('#3e63b8', 0, 1.15, -.1, .42, .55, .28).put('ball', '#9a5f3c', 0, 1.57, -.1, .3, .32, .3);
-  b.put('disc', d, 0, .28, -1.02, .56, .16, .56, 0, 0, 1.571).put('disc', d, -.62, .28, .72, .56, .16, .56, 0, 0, 1.571).put('disc', d, .62, .28, .72, .56, .16, .56, 0, 0, 1.571);
-  b.put('ball', '#fff3b8', 0, .82, -1.16, .22, .22, .12).box('#e8251a', -.5, .75, 1.11, .16, .1, .03).box('#e8251a', .5, .75, 1.11, .16, .1, .03).box('#fff', 0, .5, 1.11, .5, .16, .03);
-  return b.mesh();
-}
 function cartMesh() {
   const b = new Build(), w = '#8d5a2f', R = rng(5);
   b.box(w, 0, .82, 0, 1.3, .1, 2.1).box(w, 0, .95, -1.02, 1.3, .2, .06).box(w, 0, .95, 1.02, 1.3, .2, .06);
@@ -202,5 +176,5 @@ function breakerMesh() {
   return b.mesh();
 }
 function folkMesh(i) { const b = new Build(); onlooker(b, rng(i * 31 + 7), 0, 0); return b.mesh(); }
-const PROTO = {}, make = { cow: () => cowMesh(0), cow2: () => cowMesh(1), goat: goatMesh, auto: () => autoMesh(), auto2: () => autoMesh('#2b2833'), cart: cartMesh, pothole: potholeMesh, breaker: breakerMesh, ramp: rampMesh, naka: nakaMesh, folk0: () => folkMesh(1), folk1: () => folkMesh(2), folk2: () => folkMesh(3), folk3: () => folkMesh(5) };
+const PROTO = {}, make = { cart: cartMesh, pothole: potholeMesh, breaker: breakerMesh, ramp: rampMesh, naka: nakaMesh, folk0: () => folkMesh(1), folk1: () => folkMesh(2), folk2: () => folkMesh(3), folk3: () => folkMesh(5) };
 export const spawn = k => (PROTO[k] ||= make[k]()).clone(); // built once, then copied
