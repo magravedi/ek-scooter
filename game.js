@@ -9,6 +9,7 @@ import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL
 import { makeScooter } from './scooter.js';
 import { itemMesh, rider, spawn, policeBike, flagGate } from './things.js';
 import { makeMess } from './crash.js';
+import { makeBand } from './music.js';
 import { makeSky, makeBirds, spotTexture, DAY_START } from './sky.js';
 {
 const $ = id => document.getElementById(id);
@@ -203,7 +204,7 @@ function meet(o) { // deepest overlap between the scooter and a thing: [push x, 
 }
 
 /* ---------- Orders ---------- */
-const FRESH = () => ({ cash: 0, done: 0, best: 0, fuel: 1, licence: false, up: {}, paint: 0, paints: [0], extras: [], worn: [], horn: 'plain', met: false });
+const FRESH = () => ({ cash: 0, done: 0, best: 0, fuel: 1, licence: false, up: {}, paint: 0, paints: [0], extras: [], worn: [], horn: 'plain', met: false, music: true });
 function tidy(v) { const f = FRESH(); for (const k in f) if (v[k] == null || typeof v[k] != typeof f[k] || Array.isArray(v[k]) != Array.isArray(f[k])) v[k] = f[k]; return v; } // older saves have fewer things in them
 let save = FRESH(); try { save = tidy(JSON.parse(localStorage.getItem('ek-city') || '{}')); } catch {}
 const up = k => save.up[k] || 0, rank = () => RANKS.filter(r => save.done >= r[0]).pop()[1];
@@ -429,7 +430,7 @@ function honk() {
 const BOOM = { tip: 'धड़ाम!', wall: 'धाड़!', cow: 'मूऽऽ!', goat: 'मेंऽऽ!', auto: 'ठाँय!', cart: 'फचाक!', lake: 'छपाक!', naka: 'टनाटन!' }; // the big comic word
 const SHOW = 2.1, sat = [0, 0, 0, 0]; // seconds of crash before the end screen, and how far each friend sits up (0 to 1)
 function crash(cause) {
-  const load = carrying(), k = load ? G.job.item : null; G.mode = 'crash'; if (G.cop) copWait = G.clock + 40; G.cop = G.test = G.busy = G.jump = null; crew[3].m.visible = true; pusher.visible = false; under.visible = false; G.cause = cause; G.after = 0; G.lost = load; G.hold = 0; G.shake = calm ? 0 : 1.5; sfx('crash'); if (cause == 'lake') sfx('splash');
+  const load = carrying(), k = load ? G.job.item : null; G.mode = 'crash'; if (G.cop) copWait = G.clock + 40; G.cop = G.test = G.busy = G.jump = null; crew[3].m.visible = true; pusher.visible = false; under.visible = false; G.cause = cause; G.after = 0; G.lost = load; G.hold = 0; G.shake = calm ? 0 : 1.5; sfx('crash'); if (!EK.manual) band?.fall(); if (cause == 'lake') sfx('splash');
   $('hud').classList.add('bang'); $('msg').classList.remove('on'); $('word').textContent = BOOM[cause] || BOOM.tip; $('boom').className = 'on'; sat.fill(0);
   const f = [Math.sin(G.h), -Math.cos(G.h)], tip = Math.sign(G.tilt || 1), right = [-f[1], f[0]], hard = cause == 'tip' ? .62 : cause == 'lake' ? .8 : .28, side = cause == 'tip' ? tip * 1.5 : 0, go = [f[0] * G.v * hard + right[0] * side, f[1] * G.v * hard + right[1] * side];
   const loose = (m, up, spread, spin, more) => { scene.attach(m); const b = { m, half: m.half?.clone(), v: new THREE.Vector3(go[0] + rnd(spread), up, go[1] + rnd(spread)), w: new THREE.Vector3(rnd(spin), rnd(spin), rnd(spin)), person: m.person, ...more }; G.bodies.push(b); return b; };
@@ -577,12 +578,12 @@ function shoot(dt) {
 }
 
 /* ---------- Sound, all synthesised ---------- */
-let ac, engine, muted = false;
+let ac, engine, band, muted = false; // the band is in music.js
 function audioOn() {
   if (ac) { ac.resume?.(); return; }
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
-    o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = 0; o.connect(f).connect(g).connect(ac.destination); o.start(); engine = { o, g, f };
+    o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = 0; o.connect(f).connect(g).connect(ac.destination); o.start(); engine = { o, g, f }; band = makeBand(ac, ac.destination);
   } catch { ac = null; }
 }
 function tone(type, f0, f1, dur, vol, at = 0) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
@@ -618,7 +619,9 @@ function sfx(k) {
   if (k == 'load') { tone('sine', 200, 90, .14, .3); [523, 784].forEach((f, i) => tone('triangle', f, f, .14, .14, .06 + i * .09)); }
   if (k == 'win') [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, .28, .18, i * .12));
 }
-function hum() { if (!engine) return; const on = G.mode == 'ride' && !muted && !stopped; engine.g.gain.setTargetAtTime(on ? .035 + .035 * clamp(Math.abs(G.v) / 6, 0, 1) : 0, ac.currentTime, .05); engine.o.frequency.setTargetAtTime(42 + Math.abs(G.v) * 6 + Math.sin(G.clock * 60) * 5, ac.currentTime, .04); }
+function hum() { // engine and band follow the ride
+  if (!engine) return; const riding = G.mode == 'ride'; band.update({ play: save.music && !muted && !stopped && !EK.manual && !document.hidden && G.mode != 'load', speed: riding ? clamp((Math.abs(G.v) - 1) / 14, 0, 1) : 0, night: air.night.value, hurry: riding && carrying() && !G.parked && G.job.t < 10, soft: !riding });
+  const on = G.mode == 'ride' && !muted && !stopped; engine.g.gain.setTargetAtTime(on ? .035 + .035 * clamp(Math.abs(G.v) / 6, 0, 1) : 0, ac.currentTime, .05); engine.o.frequency.setTargetAtTime(42 + Math.abs(G.v) * 6 + Math.sin(G.clock * 60) * 5, ac.currentTime, .04); }
 const buzz = n => { try { navigator.vibrate?.(n); } catch {} };
 
 /* ---------- Input ---------- */
@@ -757,6 +760,8 @@ function skip() { if (G.detour) return headTo(null); if (G.job?.phase != 'fetch'
 function pause(on) { if (G.mode != 'ride' && on) return; stopped = on; $('paused').hidden = !on; $('hud').hidden = on || G.mode != 'ride'; hum(); }
 $('play').onclick = start; $('again').onclick = again; $('other').onclick = other; $('skip').onclick = e => { e.currentTarget.blur(); skip(); }; $('pause').onclick = () => pause(true); $('resume').onclick = () => pause(false); mini.onclick = () => bigMap(true); $('mapback').onclick = () => bigMap(false); $('seemap').onclick = $('peek').onclick = () => bigMap(true);
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound: off' : 'Sound: on'; };
+const showMusic = () => { $('band').textContent = save.music ? 'Music: on' : 'Music: off'; }; showMusic();
+$('band').onclick = () => { save.music = !save.music; keepSave(); showMusic(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode == 'ride' && !stopped) pause(true); });
 
 /* ---------- Loop ---------- */
@@ -807,7 +812,7 @@ function takeThumbs() { // little pictures of the food for the cards and the map
   renderer.setPixelRatio(r); size();
 }
 // Handle for automated tests and for Claude Code: EK.G is the live state, EK.step() advances 1/60 s.
-const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; }, places, nearest, enter, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
+const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
   callFolk(); sky.lamps(city.LAMPS); birds = makeBirds(scene, ...city.airways()); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });
