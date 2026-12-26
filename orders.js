@@ -74,4 +74,9 @@ export const EXTRAS = { // only looks and sounds
   truck: { name: 'Truck horn', cost: 120, horn: true }, music: { name: 'Musical horn', cost: 200, horn: true },
   garland: { name: 'Marigold garland', cost: 60 }, tassels: { name: 'Handle tassels', cost: 40 }, glow: { name: 'Blue under-light', cost: 250 },
 };
+// What the friends can do, from the third order on. warn: Chotu sees trouble this many seconds ahead. hold: Bunty keeps the food still for so many seconds, once per delivery.
+// luck: how often a customer gives in to Pinky, with 1, 2 or 3 stars. more, less: what she wins or loses, as a part of the pay
+export const SKILLS = { from: 2, warn: 2.3, rest: 3, hold: 3, luck: [0, .2, .4, .7], more: .4, less: .3 };
+export const SHOUTS = { cow: 'Gaay!', goat: 'Bakri!', auto: 'Auto!', cart: 'Thela!', pothole: 'Gaddha!', breaker: 'Breaker!', naka: 'Naka!', police: 'Police!' }; // what Chotu shouts
+export const DEALS = { yes: ['Okay, okay! Take it and go.', 'You will be a lawyer one day.', 'Fine! But tell nobody.'], no: ['For that, less tip!', 'I also know haggling, beta.', 'Do I look like an ATM?'] }; // how customers answer Pinky
 export const RANKS = [[0, 'Naya Rider'], [4, 'Mohalla Star'], [10, 'Bazaar Raja'], [20, 'Sheher ka Hero'], [40, 'Scooter Legend']]; // deliveries needed
