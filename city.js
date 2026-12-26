@@ -140,6 +140,9 @@ function paintSigns() {
   signTex.needsUpdate = true;
 }
 paintSigns(); Promise.all([document.fonts?.load('800 44px "Baloo 2"', words), document.fonts?.load('60px Modak', words)]).then(paintSigns).catch(() => {}); // the words tell the browser which letters to fetch
+export function rangoli(size) { // one flat rangoli for festivals, drawn on the crossings
+  const [x, y, w, h] = ART.rang0, g = new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, (x + 1 + u.getX(i) * (w - 2)) / 1024, 1 - (y + 1 + (1 - u.getY(i)) * (h - 2)) / 2048); return g;
+}
 class Signs {
   constructor() { this.p = []; this.u = []; }
   add(base, [px, py, pw, ph], x, y, z, w, h) {
@@ -487,7 +490,7 @@ export function* build() {
   for (const side of 'nsew') for (let k = 0; k < N; k++) { const K = new Block(), [ox, oz] = SIDE[side], t = (k + .5) * P - HALF, R = rng(k * 7 + side.charCodeAt(0)); outside(K, R, k, side); finishBlock(K, ox ? ox * (HALF + 20) : t, ox ? t : oz * (HALF + 20)); yield ++n / total; }
 }
 const draw = (m, n) => m.geometry.setDrawRange(0, m.userData.show[n]);
-export function cull(x, z) { for (const p of parts) { const d = Math.hypot(p.x - x, p.z - z); p.g.visible = d < 195; p.main.castShadow = d < 78; draw(p.main, p.main.userData.now = d < 62 ? 0 : d < 115 ? 1 : 2); if (p.detail) { p.detail.visible = d < 84; draw(p.detail, d < 45 ? 0 : d < 62 ? 1 : 2); } if (p.g.visible) for (const m of p.g.children) m.renderOrder = 1 + (d / 15 | 0); } } // near blocks are drawn first, so what they hide costs nothing }
+export function cull(x, z, near = 1) { for (const p of parts) { const e = Math.hypot(p.x - x, p.z - z), d = e * near; p.g.visible = e < 195; p.main.castShadow = d < 78; draw(p.main, p.main.userData.now = d < 62 ? 0 : d < 115 ? 1 : 2); if (p.detail) { p.detail.visible = d < 84; draw(p.detail, d < 45 ? 0 : d < 62 ? 1 : 2); } if (p.g.visible) for (const m of p.g.children) m.renderOrder = 1 + (d / 15 | 0); } } // near blocks are drawn first, so what they hide costs nothing }
 
 /* ---------- Map picture: 2 dots per metre, north up ---------- */
 export const PIC = 2, SPAN = 2 * (HALF + 34); // metres across

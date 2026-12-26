@@ -83,6 +83,26 @@ export const DRAW = {
     b.put('bead', '#e6f7ff', 0, .36, 0, .38, .1, .38); ring(7, (x, z) => b.box('#cdeefb', x * .13, .41, z * .13, .07, .06, .07, x, z * 2, .4));
     ring(6, (x, z, a, i) => { const c = ['#fff0cf', '#ffd9a0', '#a8d86a'][i % 3]; b.put('cone', c, x * .085, .47, z * .085, .1, .2, .1, z * .25, 0, -x * .25).put('cyl', '#d9a860', x * .125, .595, z * .125, .016, .09, .016, z * .25, 0, -x * .25); });
   },
+  thandai(b) { // a steel tray: a big jug in the middle, glasses with froth, pistachio and rose petals
+    const steel = '#c3ccd3', hi = '#eef3f6'; b.lathe(steel, [[.27, 0], [.285, .012, hi], [.29, .04], [.27, .03], [0, .024]], 26);
+    ring(9, (x, z, a, i) => { x *= .205; z *= .205; b.lathe(hi, [[.034, .025], [.047, .175]], 10, x, 0, z).lathe('#fff3cf', [[.0471, .16], [.044, .186], [0, .192]], 10, x, 0, z).put('gem', i % 2 ? '#5cb84a' : '#ff5c9a', x + .01, .196, z, .03, .018, .03); });
+    b.lathe(steel, [[.07, .024], [.105, .07, hi], [.115, .16], [.09, .27, hi], [.07, .33], [.095, .39, hi], [.08, .385], [0, .36, '#fff3cf']], 20); b.lathe('#e8257a', [[.1165, .14], [.1165, .19]], 20); ring(8, (x, z, a, i) => b.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', x * .088, .3, z * .088, .045, .045, .045));
+  },
+  modak(b) { // a brass thali with banana leaf and a hill of modaks
+    b.lathe('#ffc21c', [[.26, 0], [.285, .01], [.292, .045], [.275, .035], [0, .028]], 26); ring(7, (x, z, a) => b.put('gem', '#3f9142', x * .19, .045, z * .19, .26, .03, .13, 0, -a, 0));
+    const one = (x, y, z, k = 1) => b.lathe('#fff6e6', [[.02 * k, y], [.066 * k, y + .022 * k], [.07 * k, y + .05 * k, '#fff0d4'], [.044 * k, y + .086 * k], [.014 * k, y + .118 * k, '#ffe2b0'], [0, y + .136 * k, '#ffd08a']], 12, x, 0, z, .07, 6);
+    ring(9, (x, z) => one(x * .195, .045, z * .195)); ring(4, (x, z) => one(x * .08, .045, z * .08)); ring(6, (x, z) => one(x * .125, .128, z * .125)); ring(3, (x, z) => one(x * .062, .205, z * .062)); one(0, .275, 0, 1.15);
+    ring(22, (x, z, a, i) => b.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', x * .272, .055, z * .272, .06, .05, .06)); ring(5, (x, z, a, i) => b.put('gem', '#d11a3f', x * .235, .1, z * .235 + .01, .035, .03, .035));
+  },
+  mithai(b) { // boxes with gold ribbon, and an open one full of laddoos on top
+    for (const [i, [c, d, w, a]] of [['#d11a3f', '#ffc21c', .52, 0], ['#7a3fb0', '#ff8fc0', .48, .16], ['#00837f', '#ffc21c', .44, -.1]].entries()) { const y = .065 + i * .132; b.box(c, 0, y, 0, w, .12, w, 0, a).box(d, 0, y + .054, 0, w + .014, .026, w + .014, 0, a).box('#ffc21c', 0, y, 0, .05, .124, w + .012, 0, a).box('#ffc21c', 0, y, 0, w + .012, .124, .05, 0, a); }
+    const y = .396; b.box('#fff6dc', 0, y + .02, 0, .42, .04, .42).box('#e8257a', 0, y + .05, .2, .42, .06, .02).box('#e8257a', 0, y + .05, -.2, .42, .06, .02).box('#e8257a', .2, y + .05, 0, .02, .06, .42).box('#e8257a', -.2, y + .05, 0, .02, .06, .42);
+    for (let u = 0; u < 3; u++) for (let v = 0; v < 3; v++) { const x = (u - 1) * .122, z = (v - 1) * .122; (u + v) % 2 ? b.box(u % 2 ? '#8fd06a' : '#ff9cc6', x, y + .075, z, .1, .07, .1, 0, .2).box('#eef3f6', x, y + .112, z, .07, .004, .07, 0, .2) : b.put('ball', '#ffab2e', x, y + .092, z, .118, .118, .118).put('gem', '#5cb84a', x, y + .152, z, .03, .014, .03); } b.put('ball', '#ffab2e', .02, y + .185, .01, .118, .118, .118);
+  },
+  safa(b) { // five turbans, wrapped and ready, the best one on top
+    ['#e8257a', '#ffc21c', '#1f8a4c', '#ff7a14', '#d11a3f'].forEach((c, i) => { const y = i * .108, x = (i % 2 - .5) * .02, k = 1 - i * .03, two = ['#ffc21c', '#e8257a', '#ffd84a', '#fff6e6', '#ffc21c'][i]; b.lathe(c, [[.15 * k, y], [.225 * k, y + .03], [.24 * k, y + .07, two], [.215 * k, y + .112], [.12 * k, y + .135], [0, y + .14]], 22, x, 0, 0, .035, 7); });
+    b.put('gem', '#ffc21c', 0, .56, -.17, .09, .13, .05).put('gem', '#fff6e6', 0, .64, -.13, .07, .2, .04, .2).put('bead', '#d11a3f', 0, .555, -.195, .04, .04, .03); b.box('#d11a3f', .14, .42, .17, .09, .3, .015, .2, .7, 0).box('#ffc21c', .14, .29, .2, .092, .03, .017, .2, .7, 0);
+  },
   fish(b, solid) { // goldfish bowl. solid: no glass, for the big one on the shop roof
     b.lathe('#e9d3a0', [[.1, .012], [.17, .04], [.215, .085], [0, .1]], 22);
     ring(9, (x, z, a, i) => b.put('bead', ['#e8257a', '#3fb1cf', '#fff6dc'][i % 3], x * .12, .1, z * .12, .06, .045, .06));

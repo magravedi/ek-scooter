@@ -31,6 +31,13 @@ const PIECES = {
   telly(b) { const w = '#8a5a2c', e = '#e9e0cb'; for (const s of [-1, 1]) b.box(w, s * .27, 0, 0, .04, .4, .3).box(w, 0, s * .19, 0, .58, .04, .3).box(e, s * .235, 0, -.14, .03, .36, .03).box(e, 0, s * .16, -.14, .48, .03, .03).box('#c9d2d8', s * .09, .31, 0, .012, .24, .012, 0, 0, -s * .85).put('bead', '#e8251a', s * .18, .39, 0, .03, .03, .03); }, // no screen left, so a face can look out
   tube(b) { b.box('#17324a', 0, 0, 0, .34, .26, .05).put('cone', '#4a4a58', 0, 0, .12, .28, .22, .24, Math.PI / 2); },
   kulfi(b) { b.put('cone', '#fff0cf', 0, 0, 0, .13, .26, .13, Math.PI).put('bead', '#a8d86a', 0, .12, 0, .12, .05, .12).put('cyl', '#d9a860', 0, .19, 0, .02, .12, .02); },
+  jug(b) { const s = '#c3ccd3', hi = '#eef3f6'; b.lathe(s, [[0, -.18], [.07, -.18], [.105, -.13, hi], [.115, -.04], [.09, .08, hi], [.07, .13], [.095, .19, hi], [.07, .18], [.05, .1], [0, .05, '#fff3cf']], 18).lathe('#e8257a', [[.1165, -.06], [.1165, -.01]], 18); },
+  glass(b) { b.lathe('#eef3f6', [[0, -.075], [.034, -.075], [.047, .075], [.038, .07], [0, .02, '#fff3cf']], 10); },
+  thali(b) { b.lathe('#ffc21c', [[0, -.02], [.26, -.02], [.29, .02], [.27, .015], [0, 0]], 24); ring(12, (x, z, i) => b.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', x * .26, .02, z * .26, .06, .05, .06)); },
+  modak(b) { b.lathe('#fff6e6', [[0, -.07], [.03, -.07], [.08, -.035], [.082, 0, '#fff0d4'], [.05, .045], [.016, .08, '#ffe2b0'], [0, .1, '#ffd08a']], 12, 0, 0, 0, .07, 6); },
+  sweets(b) { b.box('#d11a3f', 0, 0, 0, .48, .12, .48).box('#ffc21c', 0, .054, 0, .494, .026, .494).box('#ffc21c', 0, 0, 0, .05, .124, .492).box('#ffc21c', 0, 0, 0, .492, .124, .05); },
+  laddoo(b) { b.put('ball', '#ffab2e', 0, 0, 0, .15, .15, .15).put('gem', '#5cb84a', 0, .075, 0, .035, .02, .035); },
+  safa(b, n) { const [c, d] = [['#e8257a', '#ffc21c'], ['#ffc21c', '#e8257a'], ['#1f8a4c', '#ffd84a'], ['#ff7a14', '#fff6e6']][n % 4]; b.lathe(c, [[.15, -.07], [.225, -.04], [.24, 0, d], [.215, .042], [.12, .065], [0, .07]], 20, 0, 0, 0, .035, 7).put('gem', '#ffc21c', 0, .06, -.2, .08, .13, .05); },
   cream(b) { b.put('bead', '#fff6e6', 0, 0, 0, .2, .13, .08).put('bead', '#ff9cc6', .07, .05, .01, .11, .09, .07).put('bead', '#fff6e6', -.08, -.05, .01, .1, .12, .07).put('bead', '#d8142f', .01, .03, -.045, .045, .045, .045); },
 };
 const glass = new THREE.MeshPhongMaterial({ color: '#d5f4ff', transparent: true, opacity: .34, shininess: 120, specular: '#ffffff', depthWrite: false, side: THREE.DoubleSide });
@@ -39,7 +46,7 @@ function piece(name, n = 0) { // made once, then used again
   return store[name + n] ||= (() => {
     const g = new THREE.Group(), b = new Build({ smooth: true });
     if (name == 'bowl') { const m = b.lathe('#ffffff', [[.1, -.24], [.21, -.21], [.268, -.12], [.28, -.03], [.27, .08], [.235, .16], [.195, .21], [.22, .25]], 22).mesh(false, glass); m.receiveShadow = false; g.add(m, new Build({ smooth: true }).lathe('#eafaff', [[.2, .235], [.225, .245], [.215, .262], [.194, .25]], 22).mesh()); }
-    else { PIECES[name](b); g.add(b.mesh()); }
+    else { PIECES[name](b, n); g.add(b.mesh()); }
     g.children.forEach(m => m.scale.setScalar(CARGO)); return g;
   })();
 }
@@ -58,6 +65,10 @@ const SPILL = {
   shaadi: { big: [['floor', 1, [.25, .11, .25], -.3, 3.8], ['tier', 1, [.23, .1, .23], 0, 5.2], ['couple', 1, [.12, .1, .12], .3, 7.4]], crumbs: [[24, ['#ff9cc6', '#fff6e6'], [.14, .11, .13]], [14, ['#8a4a2a', '#a86036'], [.1, .08, .1]], [16, ['#ffc21c', '#ff8a1c'], [.07, .06, .07]]], mess: .45, color: ['#ff9cc6', '#fff6e6'], size: .62, pool: 4, cream: true, hat: [['couple', 3, false, .06]], sound: 'splat' },
   tv: { big: [['telly', 1, [.28, .2, .15], 0, 4.6], ['tube', 1, [.17, .13, .12], 0, 6]], crumbs: [[22, ['#8fdcff', '#17324a', '#c9d2d8'], [.08, .02, .1]], [14, ['#8a5a2c', '#5f3b1c'], [.13, .03, .07]], [7, ['#e8251a', '#ffc21c', '#4aa33a'], [.03, .03, .14]]], mess: 0, color: ['#2b2b38'], size: .4, pool: 0, hat: [['telly', 1, false, -.36]], sound: 'glass' },
   kulfi: { big: [['handi', 1, [.3, .17, .3], -.05, 4.4], ['kulfi', 5, [.06, .13, .06], .15, 6.6]], crumbs: [[24, ['#e6f7ff', '#cdeefb'], [.09, .08, .09]], [12, ['#fff0cf', '#ffd9a0', '#a8d86a'], [.09, .08, .09]], [8, ['#c0502a', '#a03e1e'], [.14, .1, .11]]], mess: .35, color: ['#fff0cf', '#ffd9a0'], size: .5, pool: 3, hat: [['handi', 3, true, .02], ['kulfi', 1, true, .02]], sound: 'clay' },
+  thandai: { big: [['jug', 1, [.11, .18, .11], .1, 6], ['glass', 5, [.05, .08, .05], 0, 6.4]], crumbs: [[34, ['#fff3cf', '#fff6e6'], [.08, .08, .08], 'drop'], [14, ['#5cb84a', '#ff5c9a'], [.05, .03, .05]]], mess: .3, color: ['#fff3cf', '#ffe9b0'], size: .6, pool: 4, hat: [['jug', 3, true, .08]], sound: 'steel' },
+  modak: { big: [['thali', 1, [.27, .03, .27], -.1, 4.6], ['modak', 7, [.08, .08, .08], .1, 6.2]], crumbs: [[20, ['#fff6e6', '#ffe9c4'], [.09, .06, .08]], [14, ['#ff8a1c', '#ffc21c'], [.07, .06, .07]], [6, ['#3f9142'], [.14, .02, .08]]], mess: 0, color: ['#fff6e6'], size: .4, pool: 0, sound: 'steel' },
+  mithai: { big: [['sweets', 3, [.24, .06, .24], 0, 5], ['laddoo', 6, [.075, .075, .075], .3, 6.6]], crumbs: [[24, ['#ffab2e', '#ffc861'], [.07, .07, .07]], [14, ['#8fd06a', '#ff9cc6'], [.1, .07, .1]], [8, ['#ffc21c'], [.03, .02, .2]]], mess: .15, color: ['#ffab2e', '#ff9cc6'], size: .4, pool: 1, hat: [['laddoo', 1, false, .06]], sound: 'card' },
+  safa: { big: [['safa', 4, [.22, .07, .22], 0, 6]], crumbs: [[12, ['#ffc21c', '#e8257a'], [.05, .04, .16]], [8, ['#fff6e6', '#1f8a4c'], [.06, .02, .12]]], mess: 0, color: ['#e8257a'], size: .4, pool: 0, hat: [['safa', 0, false, .02], ['safa', 1, false, .02], ['safa', 2, false, .02], ['safa', 3, false, .02]], sound: 'card' },
 };
 const HEAD_WAIT = 1.35; // seconds until something lands on a head
 
@@ -89,6 +100,7 @@ export function makeMess({ scene, sfx, wet }) {
   const topOf = c => c.head ? c.head.getWorldPosition(H) : H.copy(c.position).setY(c.position.y + .5);
 
   return {
+    splash(x, z, size, c) { splat(x, z, size, c, .03); },
     puff(x, y, z, n, size, c = '#e8c79a') { while (n--) { if (clouds.list.length >= clouds.n) clouds.list.shift(); clouds.list.push({ p: V().set(x + rnd(size * .4), y + rnd(size * .15), z + rnd(size * .4)), v: V().set(rnd(1.1), .7 + Math.random() * .9, rnd(1.1)), size: size * (.7 + Math.random() * .6), t: 0, speed: 1.25 + Math.random() * .7, a: rnd(3), color: color(c) }); } },
     sparks(p, v, n = 2) { throwBits(n, ['#ffd35c', '#fff3a8', '#ff9a2e'], [.035, .035, .16], 'spark', p, [v.x * .6, v.z * .6], 1.6, 3.4); },
     // at: where the food was, v: its speed [x, z], add(mesh, half, up, lie): makes a loose body
@@ -112,13 +124,12 @@ export function makeMess({ scene, sfx, wet }) {
         if (o.kind == 'egg') { if (hard && Math.random() < .62) { crack(o.p.x, o.p.z); l.list.splice(i, 1); sfx('splat'); continue; } o.v.y = hard ? -o.v.y * .25 : 0; o.v.x *= 1 - .9 * dt; o.v.z *= 1 - .9 * dt; o.w = [o.v.z * 9, 0, -o.v.x * 9]; o.e.z = o.v.lengthSq() < .1 ? 1.2 : o.e.z; if (o.v.lengthSq() < .02) o.still = true; continue; }
         if (hard) { if (s && Math.random() < s.mess) splat(o.p.x, o.p.z, s.size * (.35 + Math.random() * .5), any(s.color)); o.v.y *= -.28; o.v.x *= .5; o.v.z *= .5; } else { o.still = true; o.e.x = Math.PI / 2 * Math.round(o.e.x / Math.PI) * 2 + rnd(.2); o.e.z = rnd(.2); }
       }
-      for (const o of splats.list) o.t = Math.min(1, o.t + dt * 5);
       if (T.fish) this.flop(T.fish, dt, crew[0].m, sitting[0]);
       if (s?.cream && T.t > .4 && !T.cream.length) crew.forEach(({ m }, i) => { if (!m.head) return; const c = piece('cream', i); c.position.set([.03, -.06, .05, -.04][i], [.1, .06, .1, .1][i], [-.21, -.235, -.2, -.265][i]); c.rotation.set(0, 0, i * 1.3); c.scale.setScalar(.01); m.head.add(c); T.cream.push(c); if (!i) sfx('splat'); });
       for (const c of T.cream) c.scale.setScalar(ease(c.scale.x, .95, 14, dt));
       for (const [i, h] of T.hats.entries()) { // drops from the sky, onto a head
         const f = crew[h.who].m; if (h.done || !f.head || (!h.m && (T.t < HEAD_WAIT + i * .25 || sitting[h.who] < .7))) continue;
-        if (!h.m) { h.m = piece(h.name, 9); h.m.scale.setScalar(1); h.y = 5.2; h.v = -3; scene.add(h.m); }
+        if (!h.m) { h.m = piece(h.name, 9 + i); h.m.scale.setScalar(1); h.y = 5.2; h.v = -3; scene.add(h.m); }
         h.v -= 15 * dt; h.y += h.v * dt; topOf(f); const rest = f.top + h.down; h.m.rotation.set((h.flip ? Math.PI : 0) + h.y * .5, h.y, 0);
         if (h.y > rest) h.m.position.set(H.x, H.y + h.y, H.z);
         else { h.done = true; f.head.add(h.m); h.m.position.set(0, rest, .02); h.m.rotation.set((h.flip ? Math.PI : 0) + .1, .4, h.who % 2 ? .13 : -.13); f.squash = 1; sfx('bonk'); this.puff(H.x, H.y + rest, H.z, 3, .3, '#fff6dc'); }
@@ -141,6 +152,7 @@ export function makeMess({ scene, sfx, wet }) {
       for (let i = clouds.list.length - 1; i >= 0; i--) { const o = clouds.list[i]; o.t += dt * o.speed; if (o.t >= 1) clouds.list.splice(i, 1); else { o.p.addScaledVector(o.v, dt); o.v.multiplyScalar(1 - 1.4 * dt); } }
       clouds.draw((o, M) => { const k = o.size * Math.min(1, .35 + o.t * 4) * Math.sqrt(1 - o.t); M.compose(o.p, Q.setFromEuler(E.set(o.a, o.a + o.t, 0)), S.set(k, k * .92, k)); });
       for (const l of [small, eggs]) l.draw((o, M) => M.compose(o.p, Q.setFromEuler(o.e), o.s));
+      for (const o of splats.list) o.t = Math.min(1, o.t + dt * 5);
       splats.draw((o, M) => { const t = o.t, k = o.size * (t < 1 ? 1.12 * Math.sin(t * Math.PI * .62) : 1); M.compose(P.set(o.x, o.y, o.z), Q.setFromEuler(E.set(0, o.a, 0)), S.set(k * o.w, o.high, k)); });
       stars.list.length = 0; if (now) crew.forEach(({ m }, i) => { if (!(sitting[i] > .6)) return; const h = topOf(m).clone(), hat = now.hats.some(q => q.done && q.who == i); for (let k = 0; k < 3; k++) stars.list.push({ x: h.x, y: h.y + (m.top || .4) + (hat ? .34 : .16), z: h.z, a: now.t * 3.4 + k * TAU / 3 + i, color: color('#ffd21c') }); });
       stars.draw((o, M) => M.compose(P.set(o.x + Math.cos(o.a) * .36, o.y + Math.sin(o.a * 2) * .04, o.z + Math.sin(o.a) * .36), Q.setFromEuler(E.set(0, Math.atan2(eye.x - o.x, eye.z - o.z), Math.sin(o.a) * .4)), S.setScalar(.2)));

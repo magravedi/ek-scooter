@@ -5,15 +5,16 @@ import * as THREE from 'three';
 import { FRIENDS, loadFriend, friend, pose, push as shove } from './friends.js';
 import { Build, clamp, lerp, ease, turnTo, rng, pick, air } from './kit.js';
 import * as city from './city.js';
-import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS, SKILLS, SHOUTS, DEALS, SPECIALS, CALLS, RACES, RIVALS } from './orders.js';
+import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS, SKILLS, SHOUTS, DEALS, SPECIALS, CALLS, RACES, RIVALS, FEASTS, FEAST } from './orders.js';
 import * as daily from './daily.js';
 import { makeScooter } from './scooter.js';
 import { itemMesh, rider, spawn, policeBike, rivalBike, flagGate } from './things.js';
 import { makeTraffic, live } from './traffic.js';
 import { makeRail } from './rail.js';
 import { makeMess } from './crash.js';
+import { makeFestival, feastFor } from './festival.js';
 import { makeBand } from './music.js';
-import { makeSky, makeBirds, spotTexture, DAY_START } from './sky.js';
+import { makeSky, makeBirds, spotTexture, DAY_START, DAY_LENGTH } from './sky.js';
 {
 const $ = id => document.getElementById(id);
 const { P, N, HALF, ROAD, warp, unwarp, heading, bendDir, DIRS, line, RAIL } = city;
@@ -43,7 +44,9 @@ const T = {
   push: 5,            // speed with an empty tank, when the friends push
   chai: 45,           // seconds of steady hands after a chai
   police: true, limit: 12, // police stop you above this speed (12 m/s is 43 km/h). They start after 2 deliveries
+  feasts: true, // festivals: true for their turns and real dates, false for none, or a name. The address with ?festival=diwali shows one at once
 };
+{ const k = new URLSearchParams(location.search).get('festival'); if (Object.hasOwn(FEASTS, k)) T.feasts = k; }
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const V = () => new THREE.Vector3(), rnd = a => (Math.random() * 2 - 1) * a, any = a => a[Math.random() * a.length | 0];
 
@@ -87,7 +90,7 @@ function act(dt) { // reads the state of the ride and never changes it
     const b = crash && G.bodies.find(q => q.m == m), speed = b ? b.sit ? 0 : b.v.length() : G.v;
     const mood = chat ? (cops.some(c => c.talk) ? 'worried' : 'calm') : crash ? (b?.sit > .3 ? 'dazed' : 'scream') : G.mode == 'menu' ? 'calm' : lean > .5 || G.y > .45 ? 'scream' : lean > .26 || G.y > .1 || (carrying() && G.job.t <= 0) ? 'worried' : 'calm';
     const look = G.mode == 'ride' && i == 3 && G.grip > 0 || G.mode == 'ride' && lean > .24 && (lean > .5 || Math.sin(time * 4 + i) > -.3);
-    pose(m, { dt, time, mood, look, crash, sit: b?.sit || 0, speed, steer: G.st, bar: scooter.bar, air: G.y, load });
+    pose(m, { dt, time, mood, look, crash, sit: b?.sit || 0, speed, steer: G.st, bar: scooter.bar, air: fest.party > 0 && G.mode == 'ride' ? .35 + Math.sin(time * 13 + i) * .3 : G.y, load });
   });
 }
 scene.add(rig); rig.add(bike);
@@ -141,17 +144,18 @@ function fix(o) { [o.x, o.z] = warp(...o.f); o.m.position.set(o.x, 0, o.z); o.m.
   for (let i = still.length; i--;) if (busyTrack(still[i].f)) { still[i].m.removeFromParent(); still.splice(i, 1); } for (let i = goats.length; i--;) if (busyTrack(goats[i].base)) { goats[i].m.removeFromParent(); goats.splice(i, 1); }
 }
 const rail = makeRail(scene);
+const fest = makeFestival(scene, { sfx: k => sfx(k), puff, splash: mess.splash, calm, keep: [...Object.keys(SHOPS).map(k => city.shopSpot(k).flat), ...CUSTOMERS.map(c => city.homeSpot(c).flat), ...Object.keys(PLACES).map(k => city.placeSpot(k).flat)], posts: nakas.map(o => o.f) }); // see festival.js
 function callFolk() { // once the city stands
   for (const [i, f] of city.FOLK.entries()) { const w = warp(...f); folk.push(Object.assign(put({ hx: w[0], hz: w[1], x: w[0], z: w[1], jump: 0, h: i * 1.7 }, 'folk' + i % 4))); }
   folk.push(...cops);
 }
 const cops = [0, 1, 2].map(i => { const m = rider(i == 1 ? '#fffaf0' : '#c9a25a', '#a07c3c', '#1f1722', { stand: true, mo: i != 2, bun: i == 2, cap: i == 1 ? '#fffaf0' : '#8a3a2a', arms: .2 }); scene.add(m); return { m, k: 'cop', base: .8, hx: 999, hz: 999, x: 999, z: 999, jump: 0, h: 0 }; }); // policemen on duty. Like everybody, they jump clear
-const busy = () => clamp(level() / 12, 0, 1), awake = o => o.rank < .45 + .55 * busy(); // the town fills up as you deliver more
+const busy = () => clamp(level() / 12, 0, 1), awake = o => !o.gone && o.rank < .45 + .55 * busy(); // the town fills up as you deliver more
 const SHAPE = { cow: [[0, 0, .5], [-.6, 0, .42], [.6, 0, .4], [-1.05, 0, .24]], cart: [[0, .55, .66], [0, -.55, .66]], auto: [[0, .55, .66], [0, -.6, .6]], rival: [[0, -.75, .36], [0, .05, .4], [0, .85, .4]], goat: [[0, 0, .3]], naka: [[0, .7, .4], [0, 0, .4], [0, -.7, .4]] }; // solid circles: right, back, radius
 const SCOOTER = [[0, -.78, .34], [0, .1, .36], [0, .95, .36]];
 const L = 7.6, LANE = 2.7;
 function autoGo(o) { // choose where to turn next
-  const ways = [0, 1, 2, 3].filter(d => d != (o.d + 2) % 4 && city.hasRoad(o.b[0], o.b[1], d)); o.next = pick(o.R, ways.length ? ways : [(o.d + 2) % 4]);
+  const ways = [0, 1, 2, 3].filter(d => d != (o.d + 2) % 4 && city.hasRoad(o.b[0], o.b[1], d) && !fest.shuts(o.b, [o.b[0] + DIRS[d][0], o.b[1] + DIRS[d][1]])); o.next = pick(o.R, ways.length ? ways : [(o.d + 2) % 4]);
   const turn = (o.next - o.d + 4) % 4; o.arc = turn == 0 ? 2 * L : turn == 3 ? 9 : 15;
 }
 function autoSpot(o, s) { // flat place after s metres on this street and the crossing after it
@@ -163,7 +167,7 @@ function autoSpot(o, s) { // flat place after s metres on this street and the cr
 }
 function autoPlace(o, hidden) { // put an auto on a random street, out of sight
   for (let k = 0; k < 40; k++) {
-    const a = [o.R() * (N + 1) | 0, o.R() * (N + 1) | 0], d = o.R() * 4 | 0; if (!city.hasRoad(...a, d)) continue;
+    const a = [o.R() * (N + 1) | 0, o.R() * (N + 1) | 0], d = o.R() * 4 | 0; if (!city.hasRoad(...a, d) || fest.shuts(a, [a[0] + DIRS[d][0], a[1] + DIRS[d][1]])) continue;
     Object.assign(o, { a, d, b: [a[0] + DIRS[d][0], a[1] + DIRS[d][1]], s: o.R() * (P - 2 * L), v: 6, stuck: 0, brave: 0 });
     if (d % 2 && Math.min(a[0], o.b[0]) == RAIL.c && Math.abs(L + o.s - P / 2) < 9) { o.a = null; continue; } // never on the railway
     const w = warp(...autoSpot(o, Math.min(o.s, P - 2 * L))), g = Math.hypot(w[0] - G.x, w[1] - G.z);
@@ -243,7 +247,7 @@ function newJob(kind, to) { // to: number of the customer, only for the daily ch
   const stops = (names.length ? names : [c.i]).map(i => all[i]); let len = c.len; for (let i = 1; i < stops.length; i++) len += city.route(stops[i - 1].s.flat, stops[i].s.flat).length;
   lastItem = item; lastHomes = [c.i, ...lastHomes].slice(0, 4);
   G.job = { item, shop, stops, leg: 0, home: c.s, who: CUSTOMERS[c.i], len, limit: Math.ceil((len / T.pace + T.spare + 4 * (stops.length - 1)) * (run?.rule.limit || 1)), bonus: 0, phase: 'fetch', cond: 1, t: 0 }; G.job.t = G.job.limit; G.saved = false; G.hold = 0; G.way = G.deal = null;
-  onDuty(); dress(); sfx('order'); showCard(); return G.job;
+  feast(); onDuty(); dress(); sfx('order'); showCard(); return G.job;
 }
 const lastLeg = j => j.leg >= j.stops.length - 1;
 const stopAt = () => G.job && (G.job.phase == 'fetch' ? G.job.shop : G.job.phase == 'carry' ? G.job.home : null); // where the order wants you
@@ -263,11 +267,35 @@ function askSpecial() { // the phone rings
   const k = SPECIALS.find(k => !(k in save.special)) || SPECIALS[(save.done / CALLS.every | 0) % SPECIALS.length], it = ITEMS[k]; sfx('ring');
   talk({ who: it.call[0], title: 'Special order!', text: `${it.call[1]} Pays ₹${it.pay} and more.`, say: it.call[2], opts: [['Take it', () => { turn++; newJob(k); say(it.name + '!', 1600); }], ['Not today', () => newJob()]] });
 }
-function nextUp() { if (run) return run.i < run.jobs.length ? nextRun() : endRun(); if (save.done >= CALLS.from && (save.done - CALLS.from) % CALLS.every == 0 && !G.cop) return askSpecial(); newJob(); }
+function nextUp() { if (run) return run.i < run.jobs.length ? nextRun() : endRun(); if (save.done >= CALLS.from && (save.done - CALLS.from) % CALLS.every == 0 && !G.cop) return askSpecial(); const k = feastNow(); if (k && k != fest.kind && !G.cop) return askFeast(k); newJob(); }
 function delivered() {
   if (run) return scored(); const j = G.job, p = price(j), won = j.race && !j.race.lost ? RACES.prize : 0, sum = p.base + p.tip + won; j.phase = 'done'; if (G.rival) G.rival.off = away(); G.tilt = G.tv = G.grip = G.help = 0; G.parked = true;
   const was = rank(); save.cash += sum; save.done++; save.best = Math.max(save.best, sum); today.cash += sum; today.done++; turn = Math.max(turn + 1, save.done < FIRST_ITEMS.length ? save.done : 0); if (ITEMS[j.item].to) save.special[j.item] = Math.max(save.special[j.item] || 0, p.stars); keepSave();
   const deal = save.done > SKILLS.from; G.deal = deal ? { sum: sum - won, won, stars: p.stars, who: j.who.name } : null; G.wait = deal ? 3.4 : 2.6; G.last = { ...p, sum, won, item: j.item, who: j.who.name }; sfx('win'); buzz(40); note(j, p, sum, won); showCard(); if (rank() != was) say(`${rank()}!`, 2400);
+}
+/* ---------- Festivals. When, words and numbers are in orders.js, the looks in festival.js ----------
+   Each changes the streets for three orders. Never in the challenge, so that scores can be compared. */
+const crowded = (all, sideways, feast) => all + (camera.aspect > 1 ? sideways : 0) + (fest.kind ? feast : 0) * (fest.walk ? 2 : 1); // a phone on its side shows more town, a festival adds decorations, a procession a crowd: then simple houses, autos and animals start nearer
+const feastNow = () => run || !T.feasts ? null : T.feasts === true ? feastFor(save.done) : T.feasts;
+function askFeast(k) { const f = FEASTS[k]; sfx('win'); talk({ who: f.name, title: f.hello, text: `${f.text} First order: ${ITEMS[f.item].name}.`, say: f.say, opts: [['Take the order', () => { newJob(f.item); say(f.hello, 2000); }], ['Something else', () => { newJob(); say(f.hello, 2000); }]] }); }
+function feast() { // with every new order: is there a festival, and where does its procession walk?
+  const j = G.job; fest.set(feastNow()); for (const o of [...still, ...goats]) o.gone = false; const walk = fest.call(city.route(j.shop.flat, j.stops[0].s.flat).points, G, [j.shop.flat, ...j.stops.map(q => q.s.flat)]); if (!walk) return;
+  j.t = j.limit += FEAST.wait; for (const g of goats) g.gone = true; for (const o of still) o.gone = ['cow', 'cart', 'ramp'].includes(o.k) && fest.inStreet(o.f); // the street is swept first, and goats do not like drums
+  for (const o of autos) if (o.a) { if (fest.shuts(o.a, o.b)) autoPlace(o, true); else if (fest.shuts(o.b, [o.b[0] + DIRS[o.next][0], o.b[1] + DIRS[o.next][1]])) o.s > P - 2 * L ? autoPlace(o, true) : autoGo(o); }
+}
+const DODGE = ['Bach gaya!', 'Sukha sukha!', 'Missed us!'];
+function festive(dt) { // what a festival does to the ride. Nothing here is ever a crash by itself
+  if (!fest.kind) return; const j = G.job, fx = Math.sin(G.h), fz = -Math.cos(G.h);
+  for (const [k, x, z, c] of fest.step(dt, { x: G.x, z: G.z, h: G.h, v: G.v, y: G.y, riding: !G.parked && !(G.hold > 0) && !G.test && !G.busy }, d => { const g = goal(); return g && ahead(city.route(unwarp(G.x, G.z), g.flat, [fx, fz]).points, d); }, (x, z) => city.onRoad(...unwarp(x, z)) && onTrack({ x, z }, 7) < 0)) {
+    if (k == 'splat') { kick(FEAST.splat); fest.dye = Math.min(.96, fest.dye + .14); G.shake = Math.max(G.shake, .35); buzz(40); say(any(['Splash!', 'Rang barse!', 'Bura na mano!'])); puff(G.x, 1, G.z, 5, .9, c); }
+    if (k == 'bang') { kick(FEAST.bang); G.shake = Math.max(G.shake, .5); if (G.y <= 0) { G.vy = 1.7; G.y = .01; } buzz(60); say('Patakha!'); sfx('bang'); }
+    if (k == 'dodge') stunt(5, fest.kind == 'holi' ? any(DODGE) : any(CHEER));
+    if (k == 'join') { if (carrying()) j.t += FEAST.time; save.cash += FEAST.gift; today.cash += FEAST.gift; say(`${FEASTS[fest.kind].join} ${carrying() ? `+${FEAST.time} s, ` : ''}+₹${FEAST.gift}`, 2200); sfx('win'); buzz(40); }
+  }
+  // The procession: you slow down in front of it and next to it, and slide around it. Nobody in it can be touched
+  if (!fest.walk) return; const d = fest.gap(G.x, G.z); if (d > 15) return; const n = fest.push(G.x, G.z, 15), into = n ? -(fx * n[2] + fz * n[3]) * G.v : 0, most = Math.max(0, (d - 1.2) * 1.25);
+  if (into > most) { if (into > most + 1 && G.v > 7 && G.clock - G.warned > 1.5) { G.warned = G.clock; say('Dheere, dheere!'); } G.v = Math.max(Math.min(G.v, 2.2), G.v * most / into); } if (d < 2.2 && G.v > FEAST.slow) G.v = Math.max(FEAST.slow, G.v - 12 * dt);
+  for (const a of [.8, -.7]) { const x = G.x + fx * a, z = G.z + fz * a, q = fest.push(x, z, .5); if (!q) continue; G.x += q[0] - x; G.z += q[1] - z; const s = fx * -q[3] + fz * q[2] >= 0 ? 1 : -1; if (a > 0 && G.v > .3) G.h += turnTo(G.h, heading(-q[3] * s, q[2] * s)) * (1 - Math.exp(-4 * dt)); if (G.clock - G.scrape > 1) kick(.1); G.scrape = G.clock; }
 }
 /* ---------- Rival riders. Who they are and how fast is in orders.js ---------- */
 const racers = {}, away = () => [G.x > 0 ? line(0) : line(N), G.z > 0 ? line(0) : line(N)]; // where a rival goes after the race: the far corner of the town
@@ -284,10 +312,10 @@ function rivalRides(dt) {
   // Where to ride: on the left, a little restless, around whatever stands in the way
   const fx = Math.sin(r.h), fz = -Math.cos(r.h); let off = last ? 0 : 1.9 + Math.sin(G.clock * 1.3) * .5; for (const o of [G, ...still, ...autos]) { if (Math.abs(o.x - r.x) > 13 || Math.abs(o.z - r.z) > 13 || (o.k && !['cow', 'cart', 'naka', 'auto'].includes(o.k)) || (o.rank !== undefined && !awake(o))) continue; const dx = o.x - r.x, dz = o.z - r.z, a = dx * fx + dz * fz, b = -dx * fz + dz * fx; if (a > -.5 && a < 12 && Math.abs(b) < 1.9) off += (b > 0 ? 1 : -1) * 2.3 * (1 - a / 20); }
   off = last ? 0 : clamp(off, -3.9, 4); const p = last ? door : ahead(r.way, 4.5 + r.v * .25), pl = Math.hypot(p[0] - r.x, p[1] - r.z) || 1, ux = (p[0] - r.x) / pl, uz = (p[1] - r.z) / pl, a = heading(p[0] + uz * off - r.x, p[1] - ux * off - r.z), turnBy = turnTo(r.h, a);
-  let want = r.off ? 11 : clamp(RACES.pace * (1 + r.lead / 90), RACES.pace * .8, RACES.pace * 1.3); if (Math.abs(turnBy) > .45) want = Math.min(want, 5.5); if (!r.off && last) want = Math.min(want, Math.max(0, (togo - 2) * 1.2)); if (r.wob > 0) { r.wob -= dt; want = Math.min(want, 3); }
+  let want = r.off ? 11 : clamp(RACES.pace * (1 + r.lead / 90), RACES.pace * .8, RACES.pace * 1.3); if (Math.abs(turnBy) > .45) want = Math.min(want, 5.5); if (fest.gap(r.x, r.z) < 2.5) want = Math.min(want, FEAST.slow); if (!r.off && last) want = Math.min(want, Math.max(0, (togo - 2) * 1.2)); if (r.wob > 0) { r.wob -= dt; want = Math.min(want, 3); }
   { const k = clamp(Math.round((f[1] + HALF) / P), 0, N), d = f[0] - RAIL.x, s = Math.sign(d), left = Math.abs(d) - RAIL.gate - 1.5; if (rail.shut[k] && Math.abs(f[1] - line(k)) < 8 && left > -1 && left < 12 && fx * s < -.5) want = Math.min(want, Math.max(0, left * 1.2)); } // waits at the gate like everybody
   r.v = want < r.v ? Math.max(want, r.v - 13 * dt) : Math.min(want, r.v + 5.5 * dt); r.h += turnTo(r.h, a) * (1 - Math.exp(-7 * dt)) * Math.min(1, r.v / 2); r.st = ease(r.st || 0, clamp(turnBy, -1, 1), 6, dt); r.vx = Math.sin(r.h) * r.v; r.vz = -Math.cos(r.h) * r.v; r.x += r.vx * dt; r.z += r.vz * dt;
-  { const w = outOfWall(r.x, r.z, .7); [r.x, r.z] = w; }
+  { const w = outOfWall(r.x, r.z, .7), q = fest.push(...w, .8); [r.x, r.z] = q || w; }
   if (!r.off && togo < 3 && carrying() && (r.there += dt) > RACES.wait) { j.race.lost = true; r.off = away(); r.way = null; say(`${r.who.name} was first!`, 1800); sfx('peep'); }
 }
 function bumpRival() { // elbows: you both wobble, the rival more. Never a crash
@@ -371,7 +399,7 @@ function toss(to) { const m = items[G.job.item]; scene.attach(m); fly = { m, fro
 const input = { steer: 0, gas: false, brake: false };
 function reset(at, job) { // stand the scooter up at a place { x, z, h }
   G = { mode: 'ride', x: at.x, z: at.z, h: at.h, v: 0, pull: 0, y: 0, vy: 0, st: 0, tilt: 0, tv: 0, clock: G.clock || 0, shake: 0, honk: 0, warned: -9, scrape: -9, bodies: [], cause: '', job, hold: 0, parked: true, saved: false, wait: 0, cy: at.h, road: true, trip: 0 };
-  mess.clear(crew); mount(); $('hud').classList.remove('bang'); $('boom').className = ''; rig.visible = true; for (const o of autos) if (o.a && Math.hypot(o.x - G.x, o.z - G.z) < 16) autoPlace(o, true);
+  fest.again(); mess.clear(crew); mount(); $('hud').classList.remove('bang'); $('boom').className = ''; rig.visible = true; for (const o of autos) if (o.a && Math.hypot(o.x - G.x, o.z - G.z) < 16) autoPlace(o, true);
   callRival(); dress(); place(0); camReady = false; showCard();
 }
 function backOnRoad() { const f = unwarp(G.x, G.z), a = city.nearRoad(...f), d = a.up ? [0, 1] : [1, 0], b = bendDir(a.x, a.z, ...d), s = Math.abs(turnTo(G.h, heading(...b))) < Math.PI / 2 ? 1 : -1, l = [d[1] * s * LANE, -d[0] * s * LANE]; const w = warp(a.x + l[0], a.z + l[1]); return { x: w[0], z: w[1], h: heading(b[0] * s, b[1] * s) }; }
@@ -412,7 +440,7 @@ function ride(dt) {
     if (a > .5 && G.tilt * G.tv > 0 && G.clock - G.warned > 1.2) { G.warned = G.clock; say(G.tilt > 0 ? 'Steer right!' : 'Steer left!'); buzz(25); sfx('creak'); }
     G.peak = Math.max(G.peak || 0, a); if (G.peak > .62 && a < .16 && Math.abs(G.tv) < .6) { G.peak = 0; stunt(10, 'Kya balance!'); }
   } else { G.tilt = ease(G.tilt, 0, 5, dt); G.tv = G.peak = 0; }
-  if (solid(dt) || railway() || others()) return; bumpRival(); lookout(dt);
+  if (solid(dt) || railway() || others()) return; festive(dt); bumpRival(); lookout(dt);
   if (town(dt, fast)) return;
   // The stop circle
   const g = stopAt(); if (!g || G.busy || G.test) return; const d = Math.hypot(G.x - g.x, G.z - g.z);
@@ -527,7 +555,7 @@ function police(dt, fast) {
   c.t -= dt; if (!c.run) { if (fast < 2.5 && G.y <= 0) { caught(false); return true; } if (c.t <= 0) { c.run = true; c.t = 16; const back = city.route(unwarp(G.x, G.z), c.o.post.f).points; [c.x, c.z] = ahead(back, 20); c.h = heading(G.x - c.x, G.z - c.z); c.v = 10; c.near = 0; say('Bhaago!', 1600); sfx('siren'); } return false; }
   // The chase: along the streets, a little slower than your top speed
   if (!c.way || (c.wayT -= dt) <= 0) { c.way = city.route(unwarp(c.x, c.z), unwarp(G.x, G.z)).points; c.wayT = .3; } const d = Math.hypot(G.x - c.x, G.z - c.z), to = d < 9 ? [G.x, G.z] : ahead(c.way, 5), a = heading(to[0] - c.x, to[1] - c.z);
-  c.v = ease(c.v, d < 3 ? Math.max(1, G.v) : 10.8, 1.6, dt); c.h += turnTo(c.h, a) * (1 - Math.exp(-7 * dt)); const l = Math.hypot(to[0] - c.x, to[1] - c.z) || 1; if (d > 2.4) { c.x += (to[0] - c.x) / l * c.v * dt; c.z += (to[1] - c.z) / l * c.v * dt; }
+  c.v = ease(c.v, d < 3 ? Math.max(1, G.v) : 10.8, 1.6, dt); c.h += turnTo(c.h, a) * (1 - Math.exp(-7 * dt)); const l = Math.hypot(to[0] - c.x, to[1] - c.z) || 1; if (d > 2.4) { c.x += (to[0] - c.x) / l * c.v * dt; c.z += (to[1] - c.z) / l * c.v * dt; const q = fest.push(c.x, c.z, .8); if (q) [c.x, c.z] = q; }
   if ((c.siren = (c.siren || 0) - dt) <= 0) { c.siren = 1.1; sfx('siren'); } if (c.t < 13) c.near = d < 4.5 ? c.near + dt : Math.max(0, c.near - dt); // three seconds of head start
   if (c.near > .9 || (c.t < 13 && d < 6 && fast < 2)) { caught(true); return true; } if (c.t <= 0 || d > 50) { G.cop = null; copWait = G.clock + 60; say('Bach gaye!', 1800); } return false;
 }
@@ -586,6 +614,7 @@ function tumble(dt) {
     else fall(b, p, base, wet, dt);
     const g = unwarp(p.x, p.z), t = city.touch(g[0], g[1], Math.max(.35, Math.min(b.half.x, .4) + .2), .2);
     if (t) { const n = city.bendNormal(...g, t[0], t[1]), q = b.v.x * n[0] + b.v.z * n[1]; [p.x, p.z] = warp(g[0] + t[0] * t[2], g[1] + t[1] * t[2]); if (q < 0) { b.v.x -= n[0] * q * 1.4; b.v.z -= n[1] * q * 1.4; } }
+    { const q = fest.push(p.x, p.z, .45); if (q) { [p.x, p.z] = q; const v = b.v.x * q[2] + b.v.z * q[3]; if (v < 0) { b.v.x -= q[2] * v * 1.3; b.v.z -= q[3] * v * 1.3; } } } // never into the procession
     if (b.person && !b.m.mesh) b.m.arms.forEach((a, i) => a.rotation.x = p.y > .5 && b.v.length() > 1.5 ? Math.PI + Math.sin(G.after * 22 + i * 2) * .9 : ease(a.rotation.x, 2.6 + i * .5, 4, dt));
   }
   G.wide = Math.max(...people.map(b => Math.hypot(b.m.position.x - G.mid.x, b.m.position.z - G.mid.z)));
@@ -627,7 +656,7 @@ function place(dt) {
     bike.rotation.z = -G.st * .19 * Math.min(1, Math.abs(G.v) / 7); bike.rotation.x = clamp(G.vy * .05, -.2, .3) + clamp(G.pull * .0045, -.06, .03) * Math.min(1, Math.abs(G.v) / 3); // the nose lifts with the gas and dips with the brake
     cargo.rotation.z = -G.tilt - bike.rotation.z; // the lean on screen is exactly the lean that makes it fall
     crew.forEach((c, i) => {
-      c.m.rotation.z = clamp(G.tilt * (.2 + i * .13), -.5, .5); c.m.position.y = c.at[1] + (G.y > 0 ? .1 + i * .06 : Math.sin(G.clock * 15 + i) * .008 * Math.min(1, Math.abs(G.v) / 3));
+      c.m.rotation.z = clamp(G.tilt * (.2 + i * .13), -.5, .5) + (fest.party > 0 && i != 1 ? Math.sin(G.clock * 6.6 + i) * .16 : 0); c.m.position.y = c.at[1] + (fest.party > 0 && i != 1 ? Math.abs(Math.sin(G.clock * 6.6 + i)) * .07 : 0) + (G.y > 0 ? .1 + i * .06 : Math.sin(G.clock * 15 + i) * .008 * Math.min(1, Math.abs(G.v) / 3));
       const up = G.y > .15 && i != 1; c.m.arms.forEach(a => a.rotation.x = ease(a.rotation.x, up ? 2.9 : a.rest, 12, dt || .016));
     });
     crew[1].m.arms.forEach((a, j) => a.rotation.x = a.rest + (j ? -1 : 1) * G.st * .3);
@@ -636,7 +665,7 @@ function place(dt) {
   act(dt || .016); const push = save.fuel <= 0 && G.mode == 'ride' && !G.busy; crew[3].m.visible = !push; pusher.visible = push;
   if (push) { const w = Math.min(1, Math.abs(G.v) / 3), s = Math.sin(G.clock * 11); pusher.position.set(G.x - Math.sin(G.h) * 2.15, .9 + Math.abs(s) * .07 * w, G.z + Math.cos(G.h) * 2.15); pusher.rotation.set(-.28 * w, -G.h, s * .06 * w, 'YXZ'); if (pusher.mesh) { pusher.position.set(G.x - Math.sin(G.h) * 2.3, .94 + Math.abs(s) * .03 * w, G.z + Math.cos(G.h) * 2.3); pusher.rotation.x = 0; shove(pusher, G.clock, w); } else pusher.arms.forEach(a => a.rotation.x = 1.5); }
   const show = (o, on) => { o.m.visible = on && near(o, 105); return o.m.visible; };
-  const see = G.mode == 'crash' ? G.mid : G, now = G.clock + (G.after || 0), far = o => Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
+  const see = G.mode == 'crash' ? G.mid : G, now = G.clock + (G.after || 0), far = o => Math.hypot(o.x - camera.position.x, o.z - camera.position.z) * crowded(1, .3, .45);
   for (const o of still) if (show(o, awake(o)) && o.k == 'cow') live(o, dt, now, see, far(o));
   for (const g of goats) if (show(g, g.live)) { // turns to where it is going
     const d = Math.abs(g.moving) > .001 ? Math.sign(g.moving) : g.go || 1, q = heading(...bendDir(...g.base, g.up ? d : 0, g.up ? 0 : d)); g.h = q; g.face = g.face === undefined ? q : g.face + turnTo(g.face, q) * (1 - Math.exp(-9 * dt)); g.m.position.set(g.x, 0, g.z); g.m.rotation.y = -(g.face + Math.PI / 2); live(g, dt, now, see, far(g));
@@ -656,7 +685,7 @@ function place(dt) {
     const f = fly; f.t += dt / .6; const to = f.to || cargo.localToWorld(HANDS.set(0, f.m.half.y, 0)), t = clamp(f.t, 0, 1), e = t * t * (3 - 2 * t); f.m.position.lerpVectors(f.from, to, e); f.m.position.y += Math.sin(t * Math.PI) * .9; f.m.rotation.set(0, e * 6.28, 0);
     if (t >= 1) { if (!f.to) { cargo.add(f.m); f.m.position.set(0, f.m.half.y, 0); } f.m.rotation.set(0, 0, 0); fly = null; }
   }
-  rail.draw(near, G.clock); for (const k in racers) racers[k].visible = racers[k] == G.rival?.m && near(G.rival, 110); if (G.rival) { const r = G.rival, w = r.wob > 0 ? Math.sin(G.clock * 15) * .3 * Math.min(1, r.wob) : 0; r.m.position.set(r.x, 0, r.z); r.m.rotation.set(0, -r.h, -(r.st || 0) * .3 * Math.min(1, r.v / 6) + w, 'YXZ'); r.m.who.arms.forEach((a, i) => a.rotation.x = r.off && i && j?.race?.lost ? 2.8 + Math.sin(G.clock * 9) * .3 : a.rest); }
+  fest.draw(dt, see, camera.position, renderer.domElement.height, smooth.sharp < 1 || camera.aspect > 1 ? .75 : 1, Math.tan(camera.fov * Math.PI / 360) * camera.aspect); rail.draw(near, G.clock); for (const k in racers) racers[k].visible = racers[k] == G.rival?.m && near(G.rival, 110); if (G.rival) { const r = G.rival, w = r.wob > 0 ? Math.sin(G.clock * 15) * .3 * Math.min(1, r.wob) : 0; r.m.position.set(r.x, 0, r.z); r.m.rotation.set(0, -r.h, -(r.st || 0) * .3 * Math.min(1, r.v / 6) + w, 'YXZ'); r.m.who.arms.forEach((a, i) => a.rotation.x = r.off && i && j?.race?.lost ? 2.8 + Math.sin(G.clock * 9) * .3 : a.rest); }
   const chase = G.cop?.run && G.mode == 'ride'; bikeCop.visible = !!chase; if (chase) { const c = G.cop; bikeCop.position.set(c.x, 0, c.z); bikeCop.rotation.y = -c.h; bikeCop.lamps.forEach((l, i) => l.scale.setScalar(Math.floor(G.clock * 7) % 2 == i ? 1.7 : .7)); }
   gates.forEach((m, i) => { const q = G.test, a = q?.gates[i], b = q?.gates[i + 1] || q?.gates[i - 1]; m.visible = !!q && i >= q.i && G.mode == 'ride'; if (m.visible) { m.position.set(a.x, 0, a.z); m.rotation.y = -heading(b.x - a.x, b.z - a.z); m.scale.setScalar(i == q.i ? 1 : .8); } });
   mark.visible = !!g && G.mode == 'ride' && !(G.hold > 0) && !G.busy && !G.test;
@@ -667,7 +696,7 @@ function place(dt) {
     const a = heading(at[0] - G.x, at[1] - G.z); arrow.h = arrow.h === undefined ? a : arrow.h + turnTo(arrow.h, a) * (1 - Math.exp(-9 * (dt || 1))); arrow.position.set(G.x, 3.05 + G.y + Math.sin(time * 5) * .06, G.z); arrow.rotation.set(0, -arrow.h, 0);
   } else arrow.visible = false;
   const s = G.mode == 'menu' || faces() ? 0 : 12; sun.target.position.set(G.x + Math.sin(G.cy ?? G.h) * s, 0, G.z - Math.cos(G.cy ?? G.h) * s);
-  hills.position.set(G.x * .8, 0, G.z * .8); city.cull(G.x, G.z);
+  hills.position.set(G.x * .8, 0, G.z * .8); city.cull(G.x, G.z, crowded(1.11, .12, .08));
 }
 function ahead(points, d) { // world place d metres along the way
   for (let i = 1; i < points.length; i++) { const a = points[i - 1], b = points[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) return warp(lerp(a[0], b[0], d / l), lerp(a[1], b[1], d / l)); d -= l; }
@@ -739,6 +768,10 @@ function sfx(k) {
   if (k == 'creak') tone('sawtooth', 210, 330, .3, .05);
   if (k == 'moo') tone('sawtooth', 150, 95, .7, .08);
   if (k == 'splash') noise(.9, .5, 1100);
+  if (k == 'balloon') { noise(.22, .4, 1500); tone('sine', 520, 120, .12, .2); }
+  if (k == 'fizz') noise(.7, .07, 6000);
+  if (k == 'bang') { noise(.3, .6, 1800); tone('sine', 160, 45, .2, .4); }
+  if (k == 'boom') { noise(.8, .1, 420); tone('sine', 85, 38, .45, .1); }
   if (k == 'splat' && ac.currentTime - lastSplat > .07) { lastSplat = ac.currentTime; noise(.16, .5, 700); tone('sine', 320, 70, .12, .16); }
   if (k == 'flop') { noise(.07, .3, 1500); tone('sine', 420, 180, .08, .12); }
   if (k == 'bonk') { tone('triangle', 520, 260, .22, .3); tone('sine', 1040, 700, .3, .12); }
@@ -753,7 +786,7 @@ function sfx(k) {
   if (k == 'win') [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, .28, .18, i * .12));
 }
 function hum() { // engine and band follow the ride
-  if (!engine) return; const riding = G.mode == 'ride'; band.update({ play: save.music && !muted && !stopped && !EK.manual && !document.hidden && G.mode != 'load', speed: riding ? clamp((Math.abs(G.v) - 1) / 14, 0, 1) : 0, night: air.night.value, hurry: riding && carrying() && !G.parked && G.job.t < 10, soft: !riding });
+  if (!engine) return; const riding = G.mode == 'ride'; band.update({ play: save.music && !muted && !stopped && !EK.manual && !document.hidden && G.mode != 'load', speed: riding ? clamp((Math.abs(G.v) - 1) / 14, 0, 1) : 0, night: air.night.value, hurry: riding && carrying() && !G.parked && G.job.t < 10, soft: !riding, feast: fest.walk ? { kind: fest.kind, near: clamp(1 - (fest.gap(G.x, G.z) - 5) / 45, 0, 1) } : fest.kind == 'holi' ? { kind: 'holi', near: .6 } : null });
   const on = G.mode == 'ride' && !muted && !stopped; engine.g.gain.setTargetAtTime(on ? .035 + .035 * clamp(Math.abs(G.v) / 6, 0, 1) : 0, ac.currentTime, .05); engine.o.frequency.setTargetAtTime(42 + Math.abs(G.v) * 6 + Math.sin(G.clock * 60) * 5, ac.currentTime, .04); }
 const buzz = n => { try { navigator.vibrate?.(n); } catch {} };
 
@@ -808,13 +841,14 @@ function drawRail(g, k, u) { // gates, and the train while it runs. Red: closed
   for (let j = 0; j <= N; j++) dot(g, ...k(...warp(RAIL.x, line(j))), (rail.shut[j] ? 5.2 : 3.6) * u, rail.shut[j] ? '#ff2418' : '#fff6dc'); if (!rail.on) return;
   g.beginPath(); for (let i = 0; i <= 5; i++) { const z = rail.front() - rail.dir * rail.length * i / 5; if (Math.abs(z) < RAIL.end) g.lineTo(...k(...warp(RAIL.x, z))); } g.lineCap = 'round'; g.strokeStyle = '#2b1230'; g.lineWidth = 7.5 * u; g.stroke(); g.strokeStyle = '#ff8a1c'; g.lineWidth = 4 * u; g.stroke();
 }
+const drum = (g, k, r) => { if (fest.walk) dot(g, ...k(fest.walk.x, fest.walk.z), r, '#ff7a14', '♪', '#fff'); }; // the procession on both maps
 function drawMini() {
   const s = Math.round(mini.clientWidth * DPR); if (!s || !picture) return; if (mini.width != s) mini.width = mini.height = s;
   const g = mini.getContext('2d'), c = s / 2, z = s / 150, a = -(G.cy ?? G.h), cos = Math.cos(a), sin = Math.sin(a), k = (x, y) => { x = (x - G.x) * z; y = (y - G.z) * z; return [c + x * cos - y * sin, c + x * sin + y * cos]; };
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#b9cf8a'; g.fillRect(0, 0, s, s);
   g.save(); g.translate(c, c); g.rotate(a); g.scale(z / city.PIC, z / city.PIC); g.translate(-(G.x + city.SPAN / 2) * city.PIC, -(G.z + city.SPAN / 2) * city.PIC); g.drawImage(picture, 0, 0); g.restore();
   const t = goal(); if (t) { trace(g, k); g.strokeStyle = '#2b1230'; g.lineWidth = 5.4 * DPR; g.stroke(); g.strokeStyle = tint(); g.lineWidth = 3 * DPR; g.stroke(); let [x, y] = k(t.x, t.z); const d = Math.hypot(x - c, y - c), m = c - 9 * DPR; if (d > m) { x = c + (x - c) / d * m; y = c + (y - c) / d * m; } dot(g, x, y, 7.5 * DPR, tint()); }
-  drawRail(g, k, DPR); if (G.rival && !G.rival.off) { const [x, y] = k(G.rival.x, G.rival.z); if (Math.hypot(x - c, y - c) < c - 5 * DPR) dot(g, x, y, 6.5 * DPR, G.rival.who.bike); }
+  drawRail(g, k, DPR); drum(g, k, 7 * DPR); if (G.rival && !G.rival.off) { const [x, y] = k(G.rival.x, G.rival.z); if (Math.hypot(x - c, y - c) < c - 5 * DPR) dot(g, x, y, 6.5 * DPR, G.rival.who.bike); }
   for (const p of places) { const [x, y] = k(p.sx, p.sz), low = p.kind == 'pump' && save.fuel < .3; if (Math.hypot(x - c, y - c) < c - 6 * DPR && (p.kind != 'rto' || !save.licence)) dot(g, x, y, (low ? 8 + Math.sin(performance.now() / 130) * 1.5 : 5.5) * DPR, DOOR[p.kind].color); }
   const n = [c + Math.sin(a) * (c - 8 * DPR), c - Math.cos(a) * (c - 8 * DPR)]; g.fillStyle = '#2b1230'; g.beginPath(); g.arc(...n, 7 * DPR, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `800 ${10 * DPR}px "Baloo 2",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', n[0], n[1] + DPR);
   wedge(g, c, c, 8 * DPR, G.h + a);
@@ -828,7 +862,7 @@ function drawAtlas(c = $('big'), small) { // small: the little picture on the st
   g.font = `700 ${12.5 * u}px "Baloo 2",sans-serif`; if (!small) for (const [name, cx, cy] of city.LABELS) { const [x, y] = k(...warp(...city.cellMid(cx, cy))); g.strokeStyle = '#fff6dc'; g.lineWidth = 3.4 * u; name.split(' ').forEach((w, i, l) => { const q = y + (i - (l.length - 1) / 2) * 12 * u; g.strokeText(w, x, q); g.fillStyle = '#2b1230'; g.fillText(w, x, q); }); }
   for (const i in SHOPS) { const p = city.shopSpot(i), [x, y] = k(p.sx, p.sz), r = (small ? 27 : 11) * u; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fff6dc'; g.fill(); g.clip(); if (thumbs[i]) g.drawImage(thumbs[i], x - r, y - r, 2 * r, 2 * r); g.restore(); g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = '#2b1230'; g.lineWidth = 2 * u; g.stroke(); }
   if (!small) { spots = []; for (const p of places) { const [x, y] = k(p.sx, p.sz), on = G.detour == p; if (on) { g.beginPath(); g.arc(x, y, 15 * u, 0, 7); g.fillStyle = '#ffc21c'; g.fill(); } dot(g, x, y, 11 * u, p.kind == 'rto' ? '#fff' : DOOR[p.kind].color, DOOR[p.kind].sign, p.kind == 'rto' ? '#e8251a' : '#fff'); spots.push([x / DPR, y / DPR, p]); } }
-  if (!small) drawRail(g, k, u * 1.2);
+  if (!small) { drawRail(g, k, u * 1.2); drum(g, k, 11 * u); }
   const s2 = stopAt(); if (s2) { const [x, y] = k(s2.x, s2.z); if (G.job.phase == 'carry') dot(g, x, y, 10 * u, '#ff4f9a', '★'); else { g.beginPath(); g.arc(x, y, 14 * u, 0, 7); g.strokeStyle = '#ffc21c'; g.lineWidth = 4 * u; g.stroke(); } }
   if (!small) wedge(g, ...k(G.x, G.z), 11 * u, G.h);
 }
@@ -895,7 +929,7 @@ for (const b of $('gtabs').children) b.onclick = () => { tab = b.dataset.tab; $(
 $('gdone').onclick = closeGarage; $('garage1').onclick = () => openGarage('start'); $('garage2').onclick = () => openGarage('end'); $('do').onclick = e => { e.currentTarget.blur(); action()?.[1](); };
 $('fuel').onclick = () => { if (G.mode == 'ride' && !G.test) headTo(G.detour?.kind == 'pump' ? null : nearest('pump')); };
 function hideAll() { for (const id of ['start', 'end', 'paused', 'atlas', 'note', 'talk', 'garage', 'result']) $(id).hidden = true; $('hud').hidden = false; stopped = false; padId = null; held.gas = held.brake = false; moveStick(); setPad(0); look.yaw = look.pitch = 0; }
-function start() { audioOn(); hideAll(); leaveRun(); reset(START); newJob(); say('New order!'); }
+function start() { audioOn(); hideAll(); leaveRun(); reset(START); const k = feastNow(); newJob(k ? FEASTS[k].item : undefined); say(k ? FEASTS[k].hello : 'New order!', k ? 2200 : 1000); }
 function again() { const j = G.job; audioOn(); hideAll(); if (!j) return start(); Object.assign(j, { phase: 'carry', cond: j.fromCond || 1, t: j.fromT || j.limit, held: false, bonus: 0 }); reset(j.from || j.shop, j); say('Again!'); }
 function other() { if (run) return backToWork(); hideAll(); const at = backOnRoad(); reset(at); turn++; newJob(); }
 function skip() { if (G.detour) return headTo(null); if (G.job?.phase != 'fetch' || G.hold > 0) return; turn++; newJob(); say('New order!'); }
@@ -913,6 +947,7 @@ function put1(id, v) { if (el[id] !== v) { el[id] = v; $(id).textContent = v; } 
 function news() { // the one line in the middle of the screen: police first, then the gate in front of you, then the race
   const c = G.cop; if (c) return ['', c.run ? `Get away! ${Math.ceil(c.t)}` : `Police! Brake and stop: ${Math.ceil(c.t)}`]; const f = unwarp(G.x, G.z), j = clamp(Math.round((f[1] + HALF) / P), 0, N), d = Math.abs(f[0] - RAIL.x);
   if (rail.shut[j] && Math.abs(f[1] - line(j)) < 7 && d > 3 && d < 28 && (RAIL.x - f[0]) * Math.sin(G.h) > 0) return ['gate', `Train! Gate opens in ${Math.ceil(rail.opens(j))}`];
+  if (fest.walk) { const w = fest.walk, d = fest.gap(G.x, G.z), front = (w.x - G.x) * Math.sin(G.h) - (w.z - G.z) * Math.cos(G.h) > 0, name = FEASTS[fest.kind].walk; if (d < 4 && !w.joined) return ['fest', fest.joined > 0 ? 'Dance with them!' : `Stop here: +${FEAST.time} s`]; if (d > 17 && d < 48 && front && /* closer than that you see it, and the line would cover it */ fest.inStreet(f, 6)) return ['fest', `${name} ahead, pass slowly`]; }
   const r = G.rival; if (r && !r.off && carrying()) { const m = Math.round(Math.abs(r.lead) / 5) * 5, n = r.who.name.split(' ')[1]; return ['race', G.parked ? `First to the door: ₹${RACES.prize}` : m < 5 ? `${n} is next to you` : `${n} is ${m} m ${r.lead > 0 ? 'behind' : 'ahead'}`]; }
 }
 let stood = 0; const touchy = matchMedia('(pointer: coarse)').matches;
@@ -941,7 +976,7 @@ function frame(now) {
   if (!EK.manual && !stopped) keepSmooth(now - prev); const dt = Math.min(.05, (now - prev) / 1000 || 0); prev = now;
   if (stopped || G.mode == 'load') return;
   acc += dt * (G.mode == 'crash' && G.after < .5 && !calm ? .4 : 1); while (acc >= STEP) { step(); acc -= STEP; }
-  if (G.mode == 'ride' || G.mode == 'crash') day += dt;
+  if (G.mode == 'ride' || G.mode == 'crash') { const s = (day % DAY_LENGTH + DAY_LENGTH) % DAY_LENGTH, late = fest.kind == 'diwali'; day += !late ? dt : s < 275 || s > 412 ? dt * (calm ? 9999 : 75) : s < 400 ? dt : 0; if (late && calm) day = 300; } // Diwali is at night: the sun goes down quickly and waits
   place(dt); shoot(dt); light(); if (G.mode == 'ride') { hudDraw(); if (tick++ % 2 == 0) drawMini(); } hum();
   renderer.render(scene, camera);
 }
@@ -960,7 +995,7 @@ function takeThumbs() { // little pictures of the food for the cards and the map
   renderer.setPixelRatio(r); size();
 }
 // Handle for automated tests and for Claude Code: EK.G is the live state, EK.step() advances 1/60 s.
-const EK = window.EK = { place, T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, daily, startRun, backToWork, SPECIALS, RACES, rail, onTrack, get run() { return run; }, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
+const EK = window.EK = { place, T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, nakas, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, daily, startRun, backToWork, SPECIALS, fest, FEASTS, FEAST, feastFor, feastNow, askFeast, RACES, rail, onTrack, get run() { return run; }, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
   callFolk(); sky.lamps(city.LAMPS); birds = makeBirds(scene, ...city.airways()); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });

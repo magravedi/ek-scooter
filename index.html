@@ -49,7 +49,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 #fuel svg{position:absolute;bottom:2px;width:15px;height:15px;fill:#fff}
 #fuel.low{--c:#ff4f8f;animation:low .9s ease-in-out infinite}#fuel.low svg{fill:#ff8fb8}@keyframes low{50%{background:#7a1440}}
 #do{position:absolute;bottom:150px;left:50%;transform:translateX(-50%);width:max-content;min-height:52px;max-width:min(270px,calc(100% - 24px));padding:5px 20px;border-radius:17px;border:3px solid var(--ink);background:var(--sun);font-weight:800;font-size:19px;line-height:1.15;pointer-events:auto}
-#cop{position:absolute;top:calc(27% + 46px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:6px 16px;border-radius:13px;border:3px solid #fff;color:#fff;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;background:#b51224;animation:cop .5s steps(2,jump-none) infinite}@keyframes cop{to{background:#1f49c4}}#cop.gate,#cop.race{animation:none;background:#fff6dc;color:var(--ink);border-color:var(--ink);font-size:16px;padding:3px 13px}#cop.race{background:#ffc21c}
+#cop{position:absolute;top:calc(27% + 46px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:6px 16px;border-radius:13px;border:3px solid #fff;color:#fff;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;background:#b51224;animation:cop .5s steps(2,jump-none) infinite}@keyframes cop{to{background:#1f49c4}}#cop.gate,#cop.race,#cop.fest{animation:none;background:#fff6dc;color:var(--ink);border-color:var(--ink);font-size:16px;padding:3px 13px}#cop.race{background:#ffc21c}#cop.fest{background:#ff8a1c}
 #msg{position:absolute;top:27%;left:0;right:0;text-align:center;font:400 34px/1 Modak,"Baloo 2",sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;opacity:0;transition:opacity .15s}
 #msg.on{opacity:1}
 #shout{position:absolute;top:43%;left:50%;transform:translateX(-50%) scale(.4);opacity:0;display:grid;justify-items:center;padding:3px 14px 6px;border-radius:16px;border:3px solid var(--ink);background:#fff;line-height:1.05;white-space:nowrap}
@@ -192,7 +192,7 @@ const say = t => { if (!window.EK) document.getElementById('play').textContent =
 addEventListener('error', () => say('This browser cannot open the game. Try Chrome.'));
 if (location.protocol == 'file:') say('Open with the game link, not by double-click');
 else {
-  const wait = new Promise(r => setTimeout(r, 4000)), page = fresh(location.pathname), files = ['game', 'city', 'things', 'orders', 'kit', 'friends', 'sky', 'crash', 'scooter', 'music', 'daily', 'rail', 'traffic'].map(f => fresh(f + '.js'));
+  const wait = new Promise(r => setTimeout(r, 4000)), page = fresh(location.pathname), files = ['game', 'city', 'things', 'orders', 'kit', 'friends', 'sky', 'crash', 'scooter', 'music', 'daily', 'rail', 'traffic', 'festival'].map(f => fresh(f + '.js'));
   const newer = new Date((await Promise.race([page, wait]))?.headers.get('last-modified') || 0), mine = new Date(document.lastModified);
   let again = false; try { again = newer - mine > 1500 && sessionStorage.getItem('ek-fresh') != +newer; if (again) sessionStorage.setItem('ek-fresh', +newer); } catch {}
   if (again) location.reload();
