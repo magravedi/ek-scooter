@@ -48,10 +48,14 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 #kmh{font-size:22px;font-weight:800;line-height:.95;font-variant-numeric:tabular-nums}#fuel small{font-size:10.5px;font-weight:700;line-height:1}#kmh.fast{color:#ff8fb8}
 #fuel svg{position:absolute;bottom:2px;width:15px;height:15px;fill:#fff}
 #fuel.low{--c:#ff4f8f;animation:low .9s ease-in-out infinite}#fuel.low svg{fill:#ff8fb8}@keyframes low{50%{background:#7a1440}}
-#do{position:absolute;bottom:150px;left:50%;transform:translateX(-50%);min-height:52px;max-width:min(270px,calc(100% - 24px));padding:5px 20px;border-radius:17px;border:3px solid var(--ink);background:var(--sun);font-weight:800;font-size:19px;line-height:1.15;pointer-events:auto}
+#do{position:absolute;bottom:150px;left:50%;transform:translateX(-50%);width:max-content;min-height:52px;max-width:min(270px,calc(100% - 24px));padding:5px 20px;border-radius:17px;border:3px solid var(--ink);background:var(--sun);font-weight:800;font-size:19px;line-height:1.15;pointer-events:auto}
 #cop{position:absolute;top:calc(27% + 46px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:6px 16px;border-radius:13px;border:3px solid #fff;color:#fff;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;background:#b51224;animation:cop .5s steps(2,jump-none) infinite}@keyframes cop{to{background:#1f49c4}}
 #msg{position:absolute;top:27%;left:0;right:0;text-align:center;font:400 34px/1 Modak,"Baloo 2",sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;opacity:0;transition:opacity .15s}
 #msg.on{opacity:1}
+#shout{position:absolute;top:43%;left:50%;transform:translateX(-50%) scale(.4);opacity:0;display:grid;justify-items:center;padding:3px 14px 6px;border-radius:16px;border:3px solid var(--ink);background:#fff;line-height:1.05;white-space:nowrap}
+#shout.on{opacity:1;transform:translateX(-50%);transition:transform .12s}#shout.l{left:25%}#shout.r{left:75%}
+#shout::after{content:"";position:absolute;bottom:-13px;left:50%;margin-left:-8px;border:8px solid #0000;border-top-color:var(--ink);border-bottom:0;border-top-width:12px}#shout.l::after{left:82%}#shout.r::after{left:18%}
+#sword{font:400 27px/1.1 Modak,"Baloo 2",sans-serif;color:var(--pink)}#sgo{font-weight:800;font-size:18px}
 #hud.bang>:not(#msg){visibility:hidden}
 #boom{position:fixed;left:50%;top:7%;width:min(330px,84vw);aspect-ratio:22/16;margin-left:calc(min(330px,84vw)/-2);display:none;place-items:center;pointer-events:none}
 #boom svg{position:absolute;inset:0;width:100%;height:100%;stroke-linejoin:round}#boom path{fill:var(--sun);stroke:var(--ink);stroke-width:5}#boom path+path{fill:#fff6dc;stroke:none}
@@ -89,6 +93,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
   <button id="fuel" aria-label="Speed and petrol. Tap for the way to the nearest petrol pump"><b id="kmh">0</b><small>km/h</small><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 18V4a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v6h1a2 2 0 0 1 2 2v2.5a.8.8 0 0 0 1.6 0V8L14 5.200l1.200-1.200L18.200 7v7.500a2.400 2.400 0 0 1-4.800 0V12H12v6zM5 4v4h5V4z"/></svg></button>
   <div id="cop" role="status" hidden></div>
   <div id="msg" role="status"></div>
+  <div id="shout" role="status"><b id="sword"></b><span id="sgo"></span></div>
   <div id="note" hidden><img id="npic" alt=""><span id="nwho"></span><span id="nstars"></span><span id="nsay"></span><span id="npay"></span></div>
   <div id="pad"><div id="stick"><svg viewBox="0 0 112 112" aria-hidden="true"><path d="M56 7l8 9H48zM56 105l8-9H48zM7 56l9-8v16zM105 56l-9-8v16z"/></svg><b></b></div></div>
   <div id="acts"><button id="horn"><svg viewBox="0 0 26 22" aria-hidden="true"><path d="M3 8v6h4l8 5V3L7 8zM19 7.500q3 3.500 0 7M22 4q5.500 7 0 14"/></svg>Horn</button><button id="brake"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M8.500 2.500h9l6 6v7l-6 6h-9l-6-6v-7zM8 12h10"/></svg>Brake</button><button id="gas"><svg viewBox="0 0 34 30" aria-hidden="true"><path d="M7 15L17 5l10 10M7 26l10-10 10 10"/></svg>Gas</button></div>

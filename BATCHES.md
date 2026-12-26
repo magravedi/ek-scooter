@@ -1,0 +1,25 @@
+# The next batches
+
+Agreed with the owner on 26 Dec 2026. One batch at a time: build it, test it, show it, the owner plays it, then the next one.
+
+## From our own list
+1. **Music.** Built, waiting for the owner's ears. A tabla and brass band that speeds up when you do, with its own on and off button.
+2. **Friends' skills.** Built, waiting for the owner to play. Pinky haggles, Chotu warns, Bunty holds the food.
+3. **Reasons to play again.** Long special orders, like a wedding cake. A daily challenge with a score you can share, without a server.
+4. **Street trouble.** Rival delivery riders, and a railway crossing that closes.
+5. **Autos and animals.** Turning wheels, walking legs, tails and ears. New models must replace old ones, there is no room for more triangles.
+6. **Festivals.** Holi, Diwali, Ganpati and weddings.
+
+## From the video about better graphics
+7. **Colour.** Gentle film-like colours that keep our pinks and yellows.
+8. **Road and walls.** Rougher road, shop shutters, deeper potholes.
+9. **Shadows.** Softer edges, and darker corners where things touch.
+10. **Monsoon.** Rain, wet roads and reflections in puddles.
+
+## On hold
+- Four players by link: first 10 groups of friends must play, and 6 must ask for another go.
+- One shared score table for everybody: needs a server.
+- Buildings made in Blender: the game is at its triangle limit.
+
+## Dropped
+Bloom, light through skin and motion blur. They cost speed on a phone and show little in our style.

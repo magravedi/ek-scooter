@@ -4,6 +4,7 @@ Physics-comedy delivery game. Four friends on one scooter deliver wobbly food ar
 Current stage: single-player prototype. The only question it has to answer is "do people hit Try again without being asked?"
 
 ## Where things stand (26 Dec 2026)
+- 26 Dec 2026, asked for by the owner: batches 1 (music) and 2 (friends' skills) of `BATCHES.md`, which holds the agreed order of all coming work. One batch at a time, the owner plays before the next. Neither is confirmed by the owner yet, ask how the music sounds on a phone first.
 - 26 Dec 2026, asked for by the owner: softer riding (the stick never starts the scooter unless pushed up, letting go rolls on instead of braking), a new crash (step 2 of `ART-PLAN.md`) and a new scooter. None of it confirmed by the owner yet. Ask how the riding feels first.
 - 26 Dec 2026, asked for by the owner: Chotu, Pinky and Bunty are now Blender models in Raju's quality. This finishes the models of step 1 of `ART-PLAN.md`. Not yet confirmed by the owner as final.
 - 26 Dec 2026, asked for by the owner: better light, a more Indian city, petrol, police and licence, garage, stunts, a smaller HUD and an analog stick. `BRIEF.md` is the plan for this and holds the list of ideas for later. Ask the owner which idea comes next.
@@ -20,6 +21,7 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 ## Files
 - `ART-PLAN.md`: agreed look and the order of art work. Read before touching any model.
 - `BRIEF.md`: what the game is aiming for (Crazy Taxi energy, our own look), the rules for new systems, and ideas for later. Take the feel only, never names, music or art from other games.
+- `BATCHES.md`: the agreed list of coming work, in order, with what is on hold and why.
 - `START-HERE.md`: how to play, and how to change the game from a phone.
 - `tests/drive.py`: automatic riders and checks, see Testing.
 - `index.html`: page, HUD, start, end, pause and map screens, styles. Loads three.js 0.160.0 from jsDelivr through an import map.
@@ -29,6 +31,7 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - `models/`: exported `.glb` files, made by the scripts. Do not edit by hand.
 - `scooter.js`: the scooter, its painted art, turning wheels and handlebar, garage upgrades and extras. The most important thing on screen, the game is named after it.
 - `crash.js`: how each delivery breaks, crumbs, splats, dust, dizzy stars, and what lands on whose head (`SPILL`).
+- `music.js`: the band. The tune, the drum beat and every instrument are made in code, no sound files. Follows speed, has its own switch (`save.music`).
 - `game.js`: riding, street life, orders, crash, camera, sound, input, screens. ES modules, no build step. Sections are marked with `/* ---------- */` headers.
 - `orders.js`: the deliveries, shops, customers, places (petrol pumps, chai, garage, licence office), police posts, ramps, prices, upgrades, paints and extras. This is the file to grow.
 - `city.js`: the map, buildings, landmarks, what is solid, `route()` and the map picture.
@@ -55,6 +58,7 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - Signs, posters and rangolis are drawn into one shared picture (`ART` in `city.js`, 1024 x 2048). Hindi text needs its letters loaded first, see `document.fonts.load`.
 - Places: `PLACES` in `orders.js`, what each one does is `DOOR` and `enter()` in `game.js`. Police: `police()` and `caught()`. They stop only riders over 40 km/h or without a licence, never before the second delivery, and a fine never takes money below zero. No bribes. Garage: `UPGRADES` in `orders.js`, `up()` reads the level.
 - The game can never get stuck: with no petrol the friends push, and a pump gives some petrol even without money. Keep it so.
+- Friends' skills: numbers in `SKILLS`, words in `SHOUTS` and `DEALS` in `orders.js`, code under "What the friends can do" in `game.js`. All start at the third order. Chotu (`lookout()`) shouts what is ahead and which side is free. Bunty (`holdOn()`) steadies the food once per delivery. Pinky (`haggle()`) asks for more money and can lose some. The one big button shows what `action()` returns, never add a second button.
 - Saved game: new fields go into `FRESH()`, `tidy()` repairs old saves.
 - Controls: the stick gives `input.steer` (-1 to 1) and `input.gas` (0 to 1), pulling it down brakes. It moves to where the thumb lands, and follows the thumb sideways only, so easing back never brakes by accident. Only gas or brake may move a standing scooter, steering never. Letting go is not a brake: it glides down to `cruise` and keeps rolling until the brake. Keep it so, the owner asked for it. Gas, brake and horn buttons and the keys still work.
 - Cows, carts, potholes, breakers and goats: the block under "Street life" in `game.js`. Same places every time. More of them wake up as `save.done` grows (`busy()`).
@@ -70,9 +74,9 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - `keepSmooth()` lowers sharpness on slow devices, and undoes it when it does not help (battery savers cap at 30 fps).
 
 ## Testing
-Run `python3 tests/drive.py` after changing tuning, the city or orders (needs `pip install playwright` and `playwright install chromium`). Parts can run side by side: `map screens`, `town`, `shift`, `wander`, `biryani pizza`, `dabba eggs`, `cake fish`. All of them together take about two minutes.
-- `map`: every shop and door is on the street, free, and reachable. `screens`: every button, the full pick up, drop, retry, deliver, pay cycle, a crash with every delivery, and that the end card fits on upright and sideways phones. `town`: petrol, chai, police and chases, licence test, garage, jumps, old saves. `shift`: 8 minutes of work, with petrol and police. `wander`: random riding, nobody may get stuck, leave town or touch a person. All must show no problems.
-- Baseline, on time out of careful 12, novice 9, racer 6: biryani 8/7/5, pizza 10/8/5, dabba 9/8/4, eggs 8/6/4, cake 11/5/1, fish 8/5/3 (26 Dec 2026, one run moves by 2 or 3 either way). Shift: 8 to 11 deliveries, about 2 petrol stops and 2 police stops. Most on screen: about 70 draw calls and 196,000 triangles with a plain scooter, just under 200,000 with every upgrade. That is at the limit of 200,000, so new models must replace triangles, not add them. Results move a little with every change. Careless riders should sometimes drop the harder items (`tip`), careful ones rarely.
+Run `python3 tests/drive.py` after changing tuning, the city or orders (needs `pip install playwright` and `playwright install chromium`). Parts can run side by side: `map screens`, `town`, `shift`, `wander`, `friends`, `biryani pizza`, `dabba eggs`, `cake fish`. All of them together take about two minutes.
+- `map`: every shop and door is on the street, free, and reachable. `screens`: every button, the full pick up, drop, retry, deliver, pay cycle, a crash with every delivery, and that the end card fits on upright and sideways phones. `town`: petrol, chai, police and chases, licence test, garage, jumps, old saves. `friends`: haggling pays right, Bunty steadies the food, Chotu never points off the road. `shift`: 8 minutes of work, with petrol and police. `wander`: random riding, nobody may get stuck, leave town or touch a person. All must show no problems.
+- Baseline, on time out of careful 12, novice 9, racer 6: biryani 8/7/5, pizza 10/8/5, dabba 9/8/4, eggs 8/6/4, cake 11/5/1, fish 8/5/3, without using the skills (26 Dec 2026, one run moves by 2 or 3 either way). Shift: 8 to 11 deliveries, about 2 petrol stops and 2 police stops. Most on screen: about 70 draw calls and 196,000 triangles with a plain scooter, just under 200,000 with every upgrade. That is at the limit of 200,000, so new models must replace triangles, not add them. Results move a little with every change. Careless riders should sometimes drop the harder items (`tip`), careful ones rarely.
 - `window.EK` exposes `G` (state), `input`, `start()`, `step()`, `newJob(kind)`, `reset(place, job)`. Set `EK.manual = true` to stop the draw loop, then call `EK.step()` in a loop to simulate fast. These are simulated riders, not proof that it is fun or fair for people.
 
 ## Roadmap gates

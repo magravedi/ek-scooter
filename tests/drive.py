@@ -1,12 +1,12 @@
 """Automatic riders for the open city. Run: python3 tests/drive.py [part ...]
-Parts: map, wander, screens, shift, town (petrol, chai, police, licence, garage, jumps), and the items biryani pizza dabba eggs cake fish. No part means all of them.
+Parts: map, wander, screens, shift, friends (Pinky, Bunty and Chotu), town (petrol, chai, police, licence, garage, jumps), and the items biryani pizza dabba eggs cake fish. No part means all of them.
 The parts do not depend on each other, so they can run side by side."""
 import functools, http.server, os, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding='utf-8')  # Windows cannot print the rupee sign otherwise
 ITEMS = ['biryani', 'pizza', 'dabba', 'eggs', 'cake', 'fish']
-ONLY = sys.argv[1:] or ['map', 'wander', 'screens', 'shift', 'town', *ITEMS]
+ONLY = sys.argv[1:] or ['map', 'wander', 'screens', 'shift', 'town', 'friends', *ITEMS]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 HELP = r'''(() => { const E = EK, C = E.city;
@@ -96,6 +96,22 @@ const jump = v => { fresh({}); const r = E.still.find(o => o.k == 'ramp' && ![..
 // map
 fresh({}); run(3); E.bigMap(true); const big = document.getElementById('big'), r = big.getBoundingClientRect(); let picked = 0; for (let y = 4; y < r.height && !picked; y += 6) for (let x = 4; x < r.width; x += 6) { big.dispatchEvent(new MouseEvent('click', { clientX: r.left + x, clientY: r.top + y, bubbles: true })); if (E.G.detour) { picked = 1; break; } } ok('tapping a sign on the map sets the way', picked); E.bigMap(false); E.skip(); ok('cancel stop', !E.G.detour); return { failed: out, notes }; }'''
 
+FRIENDS = r'''() => { const E = EK, C = E.city, $ = i => document.getElementById(i), out = [], notes = {}, ok = (n, v) => { if (!v) out.push(n); }; E.T.police = false; const save = done => { E.save = { cash: 100, done, best: 0, licence: true }; E.turn = 9; E.start(); }, still = () => { E.input.steer = 0; E.input.gas = E.input.brake = false; };
+const carry = (kind, done = 6) => { save(done); E.newJob(kind); const j = E.G.job; j.phase = 'carry'; E.reset(j.shop, j); E.G.parked = false; return j; }, pay = (done, late) => { const j = carry('pizza', done); if (late) j.t = -5; E.G.x = j.home.x; E.G.z = j.home.z; E.G.v = 0; for (let i = 0; i < 200 && j.phase != 'done'; i++) E.step(); return j; };
+// Pinky
+pay(1); ok('no haggling in the first two deliveries', !E.G.deal && !E.action()); pay(2); ok('Pinky offers after the third', E.G.deal && /Pinky/.test(E.action()?.[0]));
+let won = 0; const rate = late => { let y = 0; seed(8); for (let i = 0; i < 60; i++) { Math.random(); pay(9, late); const a = E.save.cash, n = E.today.cash, sum = E.G.deal.sum; E.action()[1](); const d = E.save.cash - a; if (d > 0) y++; if (![Math.round(sum * .4), -Math.round(sum * .3)].includes(d) || E.today.cash - n != d) out.push('haggling pays a wrong sum ' + d + ' of ' + sum); E.haggle(); if (E.save.cash - a != d) out.push('haggled twice'); } return y / 60; }; const good = rate(false), bad = rate(true); ok('happy customers give in more often', good > .55 && bad < .55 && good > bad + .1); notes['haggling works'] = `fast ${Math.round(good * 100)}%, late ${Math.round(bad * 100)}%`;
+pay(9); for (let i = 0; i < 60 * 8; i++) E.step(); ok('the offer ends with the next order', !E.G.deal && E.G.job.phase == 'fetch');
+// Bunty
+const lean = (done, hold) => { seed(4); const j = carry('eggs', done); E.G.v = 7; E.G.tilt = .5; E.step(); const a = E.action(); if (hold && a) a[1](); let m = 0; for (let i = 0; i < 80 && E.G.mode == 'ride'; i++) { E.input.steer = .6; E.input.gas = 1; E.step(); if (i > 25) m = Math.max(m, Math.abs(E.G.tilt)); } still(); return [m, a, j]; };
+const [free] = lean(6, false), [held, offer, j] = lean(6, true); ok('Bunty offers when the food leans', /Bunty/.test(offer?.[0])); ok('Bunty holds it much steadier', held < free * .75); notes.lean = `${free.toFixed(2)} alone, ${held.toFixed(2)} held`; ok('only once per delivery', j.held); E.G.grip = 0; E.G.tilt = .5; E.step(); ok('no second offer', !/Bunty/.test(E.action()?.[0])); ok('not in the first two deliveries', !/Bunty/.test(lean(1, false)[1]?.[0])); E.again(); ok('Try again gives him back', !E.G.job.held);
+const drops = use => { let n = 0; for (let s = 0; s < 9; s++) { seed(300 + s); save(6); E.newJob('cake'); const j = E.G.job; j.phase = 'carry'; E.reset(j.shop, j); rider({ gas: 10, lag: 18, care: false }, () => { if (use && /Bunty/.test(E.action()?.[0])) E.action()[1](); return j.phase == 'done'; }); if (E.G.cause == 'tip') n++; } still(); return n; }; const a = drops(false), b = drops(true); ok('Bunty does not make it worse', b <= a); notes['cakes dropped of 9, careless rider'] = `${a} alone, ${b} with Bunty`;
+// Chotu: rides the town, notes every shout and whether that side was really free
+let calls = {}, ways = {}, wrong = 0, secs = 0, early = 0; for (let s = 0; s < 3; s++) { seed(50 + s); save(s ? 12 : 1); let was = null; for (let q = 0; q < 6; q++) { if (E.G.mode != 'ride') { E.reset(E.G.job.shop, E.G.job); } E.newJob(); secs += rider({ gas: 13, lag: 8, care: false }, () => { const w = E.G.shout; if (w && w != was) { was = w; if (E.save.done < 2) early++; if (!w.word) out.push('no word for ' + w.k); calls[w.k] = (calls[w.k] || 0) + 1; ways[w.go] = (ways[w.go] || 0) + 1; const G = E.G; if (w.side && !C.onRoad(...C.unwarp(G.x + Math.sin(G.h) * 6 + Math.cos(G.h) * w.side * 2.2, G.z - Math.cos(G.h) * 6 + Math.sin(G.h) * w.side * 2.2))) wrong++; } return E.G.job.phase == 'done'; }, 60 * 40) / 60; } }
+still(); notes.shouts = calls; notes['which way'] = ways; const n = Object.values(calls).reduce((p, c) => p + c, 0); notes['one shout every'] = Math.round(secs * 2 / 3 / n) + ' s'; ok('Chotu is quiet in the first two deliveries', !early); ok('Chotu shouts, but not all the time', n > 5 && secs * 2 / 3 / n > 5); ok('Chotu never points off the road', wrong <= n * .05);
+{ save(9); const o = E.still.find(o => o.k == 'cow' && E.awake(o)), t = performance.now(); let hit = null; if (o) for (const h of [o.h || 0, (o.h || 0) + Math.PI / 2, (o.h || 0) + Math.PI, (o.h || 0) - Math.PI / 2]) { E.reset({ x: o.x - Math.sin(h) * 26, z: o.z + Math.cos(h) * 26, h }, E.G.job); if (!C.onRoad(...C.unwarp(E.G.x, E.G.z))) continue; o.called = 0; E.G.shoutAt = 0; E.G.parked = false; E.G.v = 11; for (let i = 0; i < 150 && E.G.mode == 'ride' && !hit; i++) { E.G.v = 11; E.step(); if (E.G.shout?.k == 'cow') hit = Math.hypot(o.x - E.G.x, o.z - E.G.z) / 11; } if (hit) break; } ok('a cow ahead is shouted in time', hit > .7); notes['cow seen'] = hit?.toFixed(1) + ' s before'; }
+return { failed: out, notes }; }'''
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript'}  # Windows can get this wrong
     def log_message(self, *a): pass
@@ -125,6 +141,7 @@ with sync_playwright() as p:
                 seen[f'{w}x{h}'] = page.evaluate('''() => { const E = EK; E.start(); E.newJob('eggs'); E.G.job.phase = 'carry'; E.reset(E.G.job.shop, E.G.job); E.crashNow('auto'); for (let i = 0; i < 240; i++) E.step(1 / 60); return ['again', 'epic', 'etitle', 'ewhy'].concat([...document.querySelectorAll('#end button')].filter(b => b.offsetParent).map(b => b.id)).filter(k => { const r = document.getElementById(k).getBoundingClientRect(); return !r.width || r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }); }''')
             print('Off the screen after a crash:', {k: v for k, v in seen.items() if v} or 'nothing')
         elif part == 'town': print('Town:', page.evaluate(TOWN))
+        elif part == 'friends': print('Friends:', page.evaluate(FRIENDS))
         else:
             trip = lambda skill, s: page.evaluate('([i, k, s]) => trip(i, k, s)', [part, skill, s])
             careful = [trip({'gas': g, 'lag': l, 'care': True}, i * 10 + n) for i, g in enumerate((8, 10, 12, 14)) for n, l in enumerate((4, 8, 12))]
