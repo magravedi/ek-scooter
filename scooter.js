@@ -2,7 +2,7 @@
    Made in code, so paint, upgrades and extras from the garage show at once. Only for show, the ride is in game.js.
    Sizes: -z is forward, wheels stand on y = 0. Seats, grips and the carrier must stay where they are, the friends in friends.js sit and hold on there. */
 import * as THREE from 'three';
-import { air, clamp, ease } from './kit.js';
+import { air, clamp, ease, noise, NOISE, POWDER } from './kit.js';
 
 const TAU = Math.PI * 2, V = (x, y, z) => new THREE.Vector3(x, y, z), pw = (v, e) => Math.sign(v) * Math.abs(v) ** e;
 const DARK = '#22202b', CHROME = '#dfe5ea', CREAM = '#fff0cf', RUBBER = '#1d1b23', GOLD = '#ffc21c', RED = '#e8251a';
@@ -52,10 +52,10 @@ const brake = { value: 0 };
 let skin; export function surface() {
   if (skin) return skin; skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 });
   skin.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uArt: { value: picture() }, uNight: air.night, uBrake: brake });
-    s.vertexShader = 'attribute vec2 art;attribute vec2 look;varying vec2 vArt;varying vec2 vLook;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvArt=art;vLook=look;');
-    s.fragmentShader = 'uniform sampler2D uArt;uniform float uNight,uBrake;varying vec2 vArt;varying vec2 vLook;\n' + s.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 pic=texture2D(uArt,vArt);diffuseColor.rgb=mix(diffuseColor.rgb,pic.rgb,pic.a*step(.0001,vArt.x));')
+    Object.assign(s.uniforms, { uArt: { value: picture() }, uNight: air.night, uBrake: brake, uNoise: noise, uDye: air.dye });
+    s.vertexShader = 'attribute vec2 art;attribute vec2 look;varying vec2 vArt;varying vec2 vLook;varying vec3 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvArt=art;vLook=look;vP=position;');
+    s.fragmentShader = 'uniform sampler2D uArt;uniform float uNight,uBrake,uDye;varying vec2 vArt;varying vec2 vLook;varying vec3 vP;\n' + NOISE + POWDER + '\n' + s.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 pic=texture2D(uArt,vArt);diffuseColor.rgb=mix(diffuseColor.rgb,pic.rgb,pic.a*step(.0001,vArt.x));if(uDye>.01)diffuseColor.rgb=gulal(diffuseColor.rgb,vec2(vP.x+vP.z*.7+40.,vP.y-vP.z*.4+40.)*4.,uDye*.8);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.85,.26,clamp(vLook.x*1.6,0.,1.));')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {vec3 e=normalize(vViewPosition),r=(vec4(reflect(-e,normal),0.)*viewMatrix).xyz;float f=pow(1.-clamp(dot(normal,e),0.,1.),4.),az=atan(r.x,r.z);

@@ -21,6 +21,8 @@ const ROOTS = [[0, 0], [0, 0], [0, 0], [-5, 0], [0, 0], [0, 0], [0, 0], [-5, 0],
 const CHORD = { 0: [0, 4, 7], [-5]: [-5, -2, 2], [-7]: [-7, -3, 0], [-2]: [-2, 2, 5] };
 // Tabla: D dha, G ge, N na, T tin, k ke. A capital is louder. The last bar of every four has a fill
 const BEAT = ['D.k.N.k.G.k.D.N.', 'D.k.N.k.T.k.D.N.', 'D.k.N.kkG.D.N.k.'], FILL = 'D.kkN.kkDkNkDDDD';
+// The drums of a procession, and of Holi. X: the big dhol, x: a light stroke, o: both hands
+const PARADE = { ganpati: 'X.xxX.xxXxX.oxXx', wedding: 'X.xX.xX.X.xXxxoo', holi: 'X..x.xX.X..xoxX.' };
 const tune = bars => bars.flatMap(b => b.split(' ')).map((s, i, all) => { if (s == '-' || s == '.') return null; let n = 1; while (all[i + n] == '-') n++; return [+s, n]; });
 const SONG = { day: tune(DAY), night: tune(NIGHT) }, STEPS = DAY.length * 16;
 
@@ -50,7 +52,7 @@ const HOME = { brass: 7, tuba: -12, reed: 0, flute: 12 }; // the note each recor
 /* ---------- Playing ---------- */
 export function makeBand(ac, out) {
   const box = {}, build = instruments(ac, box), mix = ac.createGain(), room = ac.createGain(), press = ac.createDynamicsCompressor(), seats = {}; let ready = false; mix.gain.value = .55; room.gain.value = 0; press.threshold.value = -16; press.ratio.value = 5; mix.connect(press).connect(room).connect(out);
-  for (const k of ['drum', 'bass', 'chord', 'reed', 'brass', 'dhol', 'bell', 'flute', 'drone']) { seats[k] = ac.createGain(); seats[k].gain.value = 0; seats[k].connect(mix); }
+  for (const k of ['drum', 'bass', 'chord', 'reed', 'brass', 'dhol', 'bell', 'flute', 'drone', 'parade']) { seats[k] = ac.createGain(); seats[k].gain.value = 0; seats[k].connect(mix); }
   let on = false, next = 0, i = 0, pace = 0, quiet = 0; const live = {};
   const hit = (sound, seat, t, vol) => { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = box[sound]; g.gain.value = vol; s.connect(g).connect(seats[seat]); s.start(t); };
   const blow = (sound, seat, t, note, len, vol, slide = 0) => {
@@ -58,9 +60,10 @@ export function makeBand(ac, out) {
     g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + Math.max(.02, len - .05)); g.gain.linearRampToValueAtTime(0, t + len); s.connect(g).connect(seats[seat]); s.start(t); s.stop(t + len + .02);
   };
   const level = (k, v, t) => { if (live[k] === v) return; live[k] = v; seats[k].gain.setTargetAtTime(v, t, .35); };
-  function step(t, one, night) { // one sixteenth of a bar
+  function step(t, one, night, feast) { // one sixteenth of a bar
     const bar = i >> 4, s = i & 15, last = bar % 4 == 3, c = (last ? FILL : BEAT[bar % 3])[s], loud = s % 4 ? .75 : 1;
     if (c != '.') { const [sound, vol] = { D: ['dha', .95], G: ['ge', .9], N: ['na', .55], T: ['tin', .6], k: ['ke', .16] }[c]; hit(sound, 'drum', t, vol * loud); }
+    if (feast && live.parade) { const q = PARADE[feast.kind][last && s > 7 ? 15 - s % 4 : s]; if (q == 'X' || q == 'o') hit('dhol', 'parade', t, s % 4 ? .8 : 1); if (q == 'x' || q == 'o') { hit('ke', 'parade', t, .5); hit('na', 'parade', t, .34); } if (feast.kind == 'ganpati' && s % 2 == 0) hit('bell', 'parade', t, .16); }
     if (s % 8 == 0 || (s == 6 && bar % 2) || (last && s > 11)) hit('dhol', 'dhol', t, s % 8 ? .55 : .9); if (s % 4 == 2) hit('bell', 'bell', t, s == 14 ? .5 : .32);
     const root = ROOTS[bar][s >> 3]; if (s % 8 == 0) blow('tuba', 'bass', t, root - 12, one * 3.2, .9); if (s % 8 == 4) blow('tuba', 'bass', t, root - (root < -4 ? 0 : 5) - 12, one * 2.4, .65);
     if (s % 4 == 2) for (const n of CHORD[root]) blow('reed', 'chord', t, n, one * 1.4, .3);
@@ -70,16 +73,16 @@ export function makeBand(ac, out) {
   }
   return {
     get beats() { return Math.round(96 + 42 * pace); }, get step() { return i; }, get playing() { return on; }, get ready() { return ready; },
-    /* speed: 0 to 1. night: 0 to 1. hurry: the clock is nearly out. soft: a screen is open */
-    update({ play, speed = 0, night = 0, hurry = false, soft = false }, now = ac.currentTime) {
+    /* speed: 0 to 1. night: 0 to 1. feast: { kind, near }, the drums of a festival and how close they are, 0 to 1. hurry: the clock is nearly out. soft: a screen is open */
+    update({ play, speed = 0, night = 0, hurry = false, soft = false, feast = null }, now = ac.currentTime) {
       if (!ready) { const t = performance.now(); while (performance.now() - t < 5) if (build.next().done) { ready = true; break; } if (!ready) return; } // 5 ms on every frame until the instruments are made
       if (!play || now < quiet) { if (on) { on = false; room.gain.cancelScheduledValues(now); room.gain.setTargetAtTime(0, now, .06); } return; }
       if (!on) { on = true; i = 0; next = now + .08; pace = 0; } const v = soft ? .16 : .32; if (live.room !== v || room.gain.value < .02) { live.room = v; room.gain.cancelScheduledValues(now); room.gain.setTargetAtTime(v, now, .25); }
-      const want = Math.min(1, speed + (hurry ? .25 : 0)), dark = night > .5; pace += (want - pace) * .012;
+      const want = Math.min(1, Math.max(speed, feast ? .55 * feast.near : 0) + (hurry ? .25 : 0)), dark = night > .5; pace += (want - pace) * .012;
       const up = (from, to) => Math.round(Math.max(0, Math.min(1, (pace - from) / (to - from))) * 10) / 10;
-      level('drum', .8, now); level('drone', Math.round((.34 - .22 * up(.1, .5)) * 100) / 100, now); level('bass', .5 * up(.08, .3), now); level('chord', .34 * up(.15, .4), now); level('bell', .3 * up(.2, .5), now); level('reed', dark ? .12 : .4 * up(.03, .12), now); level('flute', dark ? .42 : 0, now); level('brass', (dark ? .22 : .52) * up(.35, .6), now); level('dhol', (dark ? .35 : .6) * up(.45, .75), now);
+      level('drum', .8, now); level('drone', Math.round((.34 - .22 * up(.1, .5)) * 100) / 100, now); level('bass', .5 * up(.08, .3), now); level('chord', .34 * up(.15, .4), now); level('bell', .3 * up(.2, .5), now); level('reed', dark ? .12 : .4 * up(.03, .12), now); level('flute', dark ? .42 : 0, now); level('brass', (dark ? .22 : .52) * up(.35, .6), now); level('dhol', (dark ? .35 : .6) * up(.45, .75), now); level('parade', feast ? Math.round(feast.near * 9) / 10 : 0, now); if (feast?.kind == 'wedding' && feast.near > .4) level('brass', .5, now);
       if (next < now) next = now + .03; // the page was busy
-      while (next < now + .2) { const one = 60 / (96 + 42 * pace) / 4; step(next, one, dark); next += one * (i % 2 ? 1.1 : .9); } // a little swing
+      while (next < now + .2) { const one = 60 / (96 + 42 * pace) / 4; step(next, one, dark, feast); next += one * (i % 2 ? 1.1 : .9); } // a little swing
     },
     fall() { // a crash: the band drops its instruments, then waits
       const t = ac.currentTime; if (!on) return; this.update({ play: false }); quiet = t + 1.9; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = box.brass; s.playbackRate.setValueAtTime(1, t + .25); s.playbackRate.setValueAtTime(.84, t + .5); s.playbackRate.setValueAtTime(.75, t + .75); s.playbackRate.exponentialRampToValueAtTime(.36, t + 1.7); g.gain.setValueAtTime(.12, t + .25); g.gain.linearRampToValueAtTime(0, t + 1.75); s.connect(g).connect(out); s.start(t + .25); s.stop(t + 1.8);

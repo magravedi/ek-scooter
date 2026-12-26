@@ -1,5 +1,5 @@
 """Automatic riders for the open city. Run: python3 tests/drive.py [part ...]
-Parts: map, wander, screens, shift, friends (Pinky, Bunty and Chotu), again (daily challenge and special orders), town (petrol, chai, police, licence, garage, jumps), trouble (railway gates and rival riders), and the items biryani pizza dabba eggs cake fish shaadi tv kulfi. No part means all of them.
+Parts: map, wander, screens, shift, friends (Pinky, Bunty and Chotu), again (daily challenge and special orders), town (petrol, chai, police, licence, garage, jumps), trouble (railway gates and rival riders), fest (festivals), light and sideways (heaviest picture, phone upright and on its side), holi ganpati diwali wedding (the orders of each festival), and the items biryani pizza dabba eggs cake fish shaadi tv kulfi. No part means all of them.
 The parts do not depend on each other, so they can run side by side."""
 import functools, http.server, os, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
@@ -7,10 +7,11 @@ from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding='utf-8')  # Windows cannot print the rupee sign otherwise
 ITEMS = ['biryani', 'pizza', 'dabba', 'eggs', 'cake', 'fish']
 SPECIALS = ['shaadi', 'tv', 'kulfi']  # long orders by phone
-ONLY = sys.argv[1:] or ['map', 'wander', 'screens', 'shift', 'town', 'friends', 'again', 'trouble', *ITEMS, *SPECIALS]
+FEASTS = {'holi': 'thandai', 'ganpati': 'modak', 'diwali': 'mithai', 'wedding': 'safa'}  # the order of each festival
+ONLY = sys.argv[1:] or ['map', 'wander', 'screens', 'shift', 'town', 'friends', 'again', 'trouble', 'fest', 'light', 'sideways', *FEASTS, *ITEMS, *SPECIALS]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-HELP = r'''(() => { const E = EK, C = E.city;
+HELP = r'''(() => { const E = EK, C = E.city; E.T.feasts = false; // festivals are only tested in the part fest, so the other numbers do not depend on today's date
 window.seed = s => { let a = s | 0; Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 // One rider. gas: speed it likes. lag: steps between decisions (slow reactions). care: looks after the load and brakes for corners.
@@ -38,6 +39,44 @@ window.trip = (item, skill, s) => { seed(s); E.T.police = false; // these trips 
   const k0 = rider(skill, () => E.carry()), fetched = E.carry(); if (!fetched) return { end: 'fetch-' + (E.G.cause || 'timeout'), k0 };
   const k = rider(skill, () => j.phase == 'done'); return { end: j.phase == 'done' ? (j.t > 0 ? 'done' : 'late') : E.G.cause || 'timeout', time: k / 60, limit: j.limit, cond: j.cond, len: j.len, sum: E.G.last?.sum }; };
 E.carry = () => E.G.job?.phase == 'carry'; })(); 0'''
+
+FEST = r'''() => { const E = EK, C = E.city, F = E.fest, out = [], notes = {}, ok = (n, v) => { if (!v) out.push(n); }, run = (n, f) => { for (let i = 0; i < n; i++) { if (f && f(i)) return i; E.step(); } return n; }, still = () => { E.input.steer = 0; E.input.gas = E.input.brake = false; };
+const near = (o, d) => Math.abs(o.x - E.G.x) < d && Math.abs(o.z - E.G.z) < d, day = s => new Date(s + 'T12:00:00'), fresh = (kind, done = 12, item) => { still(); clearRoad(); E.T.police = false; E.T.feasts = kind; E.save = { cash: 100, done, best: 0 }; E.start(); if (item) E.newJob(item); return E.G.job; };
+// when: by turns, on the real days, never for a beginner and never in the challenge
+const turns = Array.from({ length: 32 }, (_, i) => E.feastFor(i, day('2027-01-05'))); ok('the first festival after 6 deliveries', turns.findIndex(Boolean) == 6); for (const k in E.FEASTS) ok(`${k} comes by itself, for 3 orders`, turns.filter(q => q == k).length >= 3); ok('quiet orders in between', turns[9] === null && turns[11] === null && turns[12] == 'ganpati');
+for (const [d, k] of [['2027-03-23', 'holi'], ['2027-09-04', 'ganpati'], ['2027-10-29', 'diwali'], ['2028-10-17', 'diwali'], ['2027-10-20', null]]) ok(`${d} is ${k}`, E.feastFor(3, day(d)) === k && E.feastFor(1, day(d)) === null);
+seed(1); fresh('ganpati'); E.startRun(); ok('no festival in the challenge', !F.kind && !F.walk && !E.still.some(o => o.gone)); E.backToWork(); ok('and it is back afterwards', F.kind == 'ganpati');
+// a card first, then the festival order
+E.T.feasts = true; E.T.police = false; clearRoad(); E.save = { cash: 0, done: 6, best: 0 }; F.set(null); E.T.feasts = false; E.start(); E.T.feasts = true; { const j = E.G.job; j.phase = 'done'; E.G.wait = .01; run(5); const real = E.feastFor(6); ok('a card tells about the festival', E.chat && E.G.mode == 'talk' && E.chat.title == E.FEASTS[real].hello); E.answer(0); ok('and brings its order', E.G.job.item == E.FEASTS[real].item && F.kind == real && E.G.mode == 'ride'); }
+// where the procession walks: never where you stop, on the railway or at a police post, no autos, and nothing in its way
+let walks = 0, jobs = 0; for (const kind of ['ganpati', 'wedding']) for (let i = 0; i < 90; i++) { seed(i); if (i % 10 == 0) fresh(kind); else E.newJob(); jobs++; const j = E.G.job, w = F.walk; if (!w) { E.reset(j.home, j); continue; } walks++; const inside = f => F.inStreet(f, -2);
+  if ([j.shop, j.home, ...j.stops.map(q => q.s)].some(q => inside(q.flat))) out.push('walks over a stop'); if (Math.abs(w.mid[0] - C.RAIL.x) < 9) out.push('walks on the railway'); if (E.nakas.some(o => inside(o.f))) out.push('walks into a police post'); if (E.still.some(o => ['cow', 'cart', 'ramp'].includes(o.k) && inside(o.f) && E.awake(o))) out.push('something stands in its way'); if (Math.hypot(w.x - E.G.x, w.z - E.G.z) < 45) out.push('appears in front of you');
+  run(60 * 5); for (const o of E.autos) if (o.a && F.gap(o.x, o.z) < 1) out.push('an auto drives through it'); E.reset(j.home, j); }
+notes['orders with a procession'] = `${walks} of ${jobs}`; ok('most orders meet it', walks > jobs * .6);
+// ride at it from everywhere, at every speed: it is never touched, never a crash, and you always get past or away
+let least = 9, stuck = 0, tries = 0, crashed = 0; for (const kind of ['ganpati', 'wedding']) for (const from of [0, .4, 1.2, 1.57, 2.4, 3.14, -.7, -1.57, -2.5]) for (const v of [4, 9, 16]) { seed(tries++); fresh(kind); let n = 0; while (!F.walk && n++ < 20) E.newJob(); const w = F.walk; clearRoad(); const a = w.h + from, d = Math.min(24, 3.2 / Math.max(.13, Math.abs(Math.sin(from)))), j = E.G.job; j.phase = 'carry'; E.reset({ x: w.x + Math.sin(a) * d + (from ? 0 : 0), z: w.z - Math.cos(a) * d, h: a + Math.PI }, j); E.loaded(); if (!F.walk) { out.push('gone after loading'); continue; } if (F.gap(E.G.x, E.G.z) < 1.5) { tries--; continue; } E.G.parked = false; E.G.v = v; const x0 = E.G.x, z0 = E.G.z;
+  run(60 * 3, () => { clearRoad(); const G = E.G; E.input.gas = v / 16; if (G.mode != 'ride') { crashed += ['tip', 'wall'].includes(G.cause) ? 0 : 1; return true; } for (const q of [.8, -.7]) least = Math.min(least, F.gap(G.x + Math.sin(G.h) * q, G.z - Math.cos(G.h) * q)); }); still(); if (E.G.mode != 'ride') continue;
+  const g0 = F.gap(E.G.x, E.G.z); if (g0 < 12) { E.input.brake = true; run(60 * 5, () => F.gap(E.G.x, E.G.z) > g0 + 3); if (F.gap(E.G.x, E.G.z) < 2) stuck++; still(); } }
+notes['closest to the procession, metres'] = +least.toFixed(2); ok('nobody in it is ever touched', least > .3); ok('never a crash with it', !crashed); ok('you can always leave', stuck < 1); notes.stuck = stuck;
+// it never walks over a scooter that stands in its way
+seed(3); fresh('ganpati'); { let n = 0; while (!F.walk && n++ < 20) E.newJob(); const w = F.walk, j = E.G.job; E.reset({ x: w.x + Math.sin(w.h) * 12, z: w.z - Math.cos(w.h) * 12, h: w.h }, j); const x = E.G.x; run(60 * 40, () => { clearRoad(); }); ok('it waits for you', F.gap(E.G.x, E.G.z) > 1 && Math.abs(E.G.x - x) < .5); }
+// a crash next to it: nobody flies into the crowd
+let into = 0; for (const kind of ['ganpati', 'wedding']) for (const side of [-1, 1]) { seed(5); fresh(kind); let n = 0; while (!F.walk && n++ < 20) E.newJob(); const w = F.walk, j = E.G.job; j.phase = 'carry'; const c = Math.cos(w.h), s = Math.sin(w.h); E.reset({ x: w.x + c * side * 4, z: w.z + s * side * 4, h: w.h - side * .9 }, j); E.G.v = 11; E.G.tilt = -side; E.crashNow('tip'); run(150, () => { for (const b of E.G.bodies) if (F.gap(b.m.position.x, b.m.position.z) < .05) into++; }); } ok('a crash stays outside the procession', !into);
+// stop next to it: ten more seconds, once
+seed(8); fresh('wedding'); { let n = 0; while (!F.walk && n++ < 20) E.newJob(); const w = F.walk, j = E.G.job; j.phase = 'carry'; const c = Math.cos(w.h), s = Math.sin(w.h); E.reset({ x: w.x - c * 4.2, z: w.z - s * 4.2, h: w.h + Math.PI }, j); E.loaded(); E.G.parked = false; const t0 = j.t, m0 = E.save.cash; run(60 * 8, () => { clearRoad(); }); ok('dancing pays, once', Math.abs(j.t - (t0 - 8 + E.FEAST.time)) < .2 && E.save.cash == m0 + E.FEAST.gift && F.party <= 0); E.again(); ok('and again after Try again', F.walk && !F.joined); }
+// balloons and fireworks: only while you ride, always on the road, never a crash by themselves
+for (const kind of ['holi', 'diwali']) { seed(2); fresh(kind, 12); run(60 * 20); ok(kind + ': nothing is thrown at a standing scooter', !F.tricks.length); let seen = new Set(), off = 0, hits = 0, tips = 0, rode = 0; const d0 = F.dye; for (let s = 0; s < 6; s++) { seed(s); fresh(kind, 12, 'dabba'); const k = rider({ gas: 11, lag: 6, care: true }, () => { for (const o of F.tricks) { if (!seen.has(o)) { seen.add(o); if (!C.onRoad(...C.unwarp(o.x, o.z))) off++; } } return E.G.job.phase == 'done'; }); rode += k / 60; if (E.G.mode == 'crash' && E.G.cause == 'tip') tips++; } notes[kind] = `${seen.size} in ${Math.round(rode)} s, ${tips} of 6 dabbas dropped`; ok(kind + ': something happens on the road', seen.size > 8); ok(kind + ': all of it on the road', !off); }
+// a direct hit shakes the food but does not drop it
+for (const [kind, what] of [['holi', 'splat'], ['diwali', 'bang']]) { let drops = 0; for (let s = 0; s < 20; s++) { seed(s); fresh(kind, 12, 'dabba'); const j = E.G.job; j.phase = 'carry'; E.reset(j.shop, j); E.loaded(); E.G.parked = false; E.G.v = 6; const f = [E.G.x + Math.sin(E.G.h) * 4, E.G.z - Math.cos(E.G.h) * 4]; F.tricks.push(kind == 'holi' ? { k: 'balloon', x: f[0], z: f[1], sx: 0, sz: 0, t: 0, fly: .66, c: '#ff2f8e' } : { k: 'anar', x: f[0], z: f[1], x0: f[0], z0: f[1], t: 1, life: 9, c: ['#fff'] }); const t0 = E.G.tv; run(60 * 3); if (E.G.mode != 'ride') drops++; } ok(what + ' alone never drops the food', !drops); notes[what + ' drops'] = drops; }
+// drawing a festival never changes the ride
+for (const kind of Object.keys(E.FEASTS)) { const go = draw => { seed(11); fresh(kind, 12, E.FEASTS[kind].item); seed(11); E.G.clock = 100; for (const g of E.goats) Object.assign(g, { off: g.off0 ??= g.off, rest: g.rest0 ??= g.rest, go: g.go0 ??= g.go, scared: 0 }); for (const o of E.still) o.wait = 0; for (const o of E.autos) o.stuck = o.brave = o.jam = 0; for (const p of E.folk) p.jump = 0; E.input.gas = .6; let t = performance.now(); const r = E.renderer.render; E.renderer.render = () => {}; const m = Math.random; for (let i = 0; i < 400; i++) { clearRoad(); /* autos roll their own dice, they are somewhere else each time */ E.input.steer = Math.sin(i / 30) * .3; E.step(); if (draw && i % 3 == 0) { Math.random = () => .5; E.place(.017); Math.random = m; } } E.renderer.render = r; const G = E.G; return [G.x, G.z, G.h, G.tilt, F.walk?.t].join(); }; go(false); /* once to forget what the tests before left behind */ ok(kind + ': drawing changes the ride', go(false) == go(true)); }
+E.T.feasts = false; E.save = { cash: 0, done: 9, best: 0 }; E.start(); ok('all cleared away', !F.kind && !F.walk && !E.still.some(o => o.gone)); still(); return JSON.stringify({ failed: [...new Set(out)], ...notes }); }'''
+
+LIGHT = r'''k => { const E = EK, C = E.city, F = E.fest, I = E.renderer.info, all = []; seed(7); E.T.police = false; E.T.feasts = k == 'none' ? false : k; I.autoReset = false; let t = performance.now(); // how heavy the picture is with every extra on the scooter, at every stop, both ways, three times of day, and next to processions
+const look = n => { I.reset(); E.frame(t += 17); all.push([I.render.triangles, I.render.calls, n]); }, at = Object.keys(E.SHOPS).map(C.shopSpot).concat(E.CUSTOMERS.map(C.homeSpot)), put = (x, z, h, n) => { const j = E.G.job; j.phase = 'carry'; E.reset({ x, z, h }, j); E.G.cy = E.G.h; look(n); };
+E.save = { cash: 0, done: 30, best: 0, up: { engine: 3, brakes: 3, tyres: 3, carrier: 3, tank: 3 }, worn: ['garland', 'tassels', 'glow'] }; E.start();
+for (const day of k == 'diwali' ? [330] : [20, 120, 215]) { E.day = day; for (const [i, q] of at.entries()) for (const turn of [0, Math.PI]) put(q.x, q.z, q.h + turn, `stop ${i}`); if (E.FEASTS[k]?.walk) for (let i = 0; i < 16; i++) { E.newJob(); const w = F.walk; if (w) for (const d of [15, 31]) put(w.x + Math.sin(w.h) * d + Math.cos(w.h) * 2.4, w.z - Math.cos(w.h) * d + Math.sin(w.h) * 2.4, w.h + Math.PI, 'procession'); } }
+I.autoReset = true; E.T.feasts = false; E.T.police = true; E.start(); all.sort((a, b) => b[0] - a[0]); return [all[0][0], Math.max(...all.map(q => q[1])), all[0][2]]; }'''
 
 TROUBLE = r'''() => { const E = EK, C = E.city, R = E.rail, out = [], notes = {}, ok = (n, v) => { if (!v) out.push(n); }, run = (n, f) => { for (let i = 0; i < n; i++) { if (f && f()) return i; E.step(); } return n; }, still = () => { E.input.steer = 0; E.input.gas = E.input.brake = false; };
 const at = (x, j, dir, more = {}) => { still(); clearRoad(); const f = [x, C.line(j) - dir * 2.4], w = C.warp(...f); E.reset({ x: w[0], z: w[1], h: C.heading(...C.bendDir(...f, dir, 0)) }, E.G.job); Object.assign(E.G, { parked: false }, more); }, flat = () => C.unwarp(E.G.x, E.G.z), fresh = (done, item = 'pizza') => { seed(4); still(); E.T.police = false; E.save = { cash: 100, done, best: 0 }; E.start(); E.newJob(item); R.reset(); }, until = (j, s) => run(6000, () => R.shut[j] && R.opens(j) < s);
@@ -189,15 +228,19 @@ with sync_playwright() as p:
     if os.environ.get('THREE_LOCAL'):  # optional offline copy: the unpacked npm package three@0.160.0
         page.route('**/three@0.160.0/**', lambda r: r.fulfill(path=os.path.join(os.environ['THREE_LOCAL'], r.request.url.split('three@0.160.0/')[1].split('?')[0]), content_type='text/javascript'))
         page.route('**/fonts.googleapis.com/**', lambda r: r.abort())
-    page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
-    page.wait_for_function('window.EK && !document.getElementById("play").disabled', timeout=60000)
-    page.evaluate('EK.manual = true'); page.evaluate(HELP)
+    def fresh():  # a newly opened page
+        page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
+        page.wait_for_function('window.EK && !document.getElementById("play").disabled', timeout=60000)
+        page.evaluate('EK.manual = true'); page.evaluate(HELP)
+    fresh()
     for part in ONLY:
+        page.set_viewport_size({'width': 390, 'height': 800})
         if part == 'map': print('Map:', page.evaluate(MAPTEST))
         elif part == 'wander':
             for s in (1, 2, 3): print(f'Random riding {s}, 4 minutes:', page.evaluate(WANDER, s))
         elif part == 'shift': print('An 8 minute shift:', page.evaluate(SHIFT, 3))
         elif part == 'screens':
+            if part != ONLY[0]: fresh()  # it starts on the start screen
             print('Screens:', page.evaluate(SCREENS)); seen = {}
             for w, h in ((390, 800), (360, 640), (844, 390), (740, 360)):  # after a crash every button must fit on the screen, upright and on its side
                 page.set_viewport_size({'width': w, 'height': h})
@@ -216,6 +259,17 @@ with sync_playwright() as p:
             print('Street trouble:', page.evaluate(TROUBLE))
             for name, skill in (('careful', {'gas': 12, 'lag': 6, 'care': True}), ('novice', {'gas': 10, 'lag': 18, 'care': False}), ('racer', {'gas': 16, 'lag': 6, 'care': False})):
                 ends = [page.evaluate(RACE, [skill, s])['end'] for s in range(12)]; print(f'Races, {name}:', {k: ends.count(k) for k in sorted(set(ends))})
+        elif part == 'fest': print('Festivals:', page.evaluate(FEST))
+        elif part in ('light', 'sideways'):
+            for w, h in ((390, 800),) if part == 'light' else ((844, 390),):
+                page.set_viewport_size({'width': w, 'height': h}); got = {k: page.evaluate(LIGHT, k) for k in ('none', 'holi', 'ganpati', 'diwali', 'wedding')}
+                print(f'Heaviest picture {w}x{h}:', 'light enough' if all(q[0] < 240000 and q[1] < 150 for q in got.values()) else 'TOO HEAVY', got)
+        elif part in FEASTS:  # the festival order, with everything that happens on the way
+            item, kind = FEASTS[part], part
+            go = lambda skill, s: page.evaluate('([i, f, k, s]) => { EK.T.feasts = f; const r = trip(i, k, s); EK.T.feasts = false; return r; }', [item, kind, skill, s])
+            careful = [go({'gas': g, 'lag': l, 'care': True, 'done': 12}, i * 10 + n) for i, g in enumerate((8, 10, 12, 14)) for n, l in enumerate((4, 8, 12))]; novice = [go({'gas': g, 'lag': l, 'care': False, 'done': 12}, 100 + i * 10 + n) for i, g in enumerate((8, 10, 12)) for n, l in enumerate((14, 18, 24))]; racer = [go({'gas': 16, 'lag': 6, 'care': False, 'done': 12}, 200 + n) for n in range(6)]
+            won = lambda rs: sum(q['end'] == 'done' for q in rs); fails = [q['end'] for q in careful + novice + racer if q['end'] != 'done']
+            print(f'  {item} at {kind}: careful {won(careful)}/12, novice {won(novice)}/9, racer {won(racer)}/6, fails', {k: fails.count(k) for k in sorted(set(fails))})
         elif part == 'friends': print('Friends:', page.evaluate(FRIENDS))
         else:
             trip = lambda skill, s: page.evaluate('([i, k, s]) => trip(i, k, s)', [part, skill, s])

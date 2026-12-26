@@ -29,24 +29,30 @@ export const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 /* The surface of the town: soft dark at the foot of walls, stains and grain so nothing looks like plastic,
    windows and bulbs that light up at night, and the scooter's headlight. sky.js moves the values in "air".
    Three colours are signals: anything painted WINDOW or BULB glows at night, anything painted KERB gets yellow and black stripes. */
-export const air = { night: { value: 0 }, lamp: { value: new THREE.Vector3() }, aim: { value: new THREE.Vector3(0, 0, -1) } };
+export const air = { night: { value: 0 }, lamp: { value: new THREE.Vector3() }, aim: { value: new THREE.Vector3(0, 0, -1) }, holi: { value: 0 }, dye: { value: 0 } }; // holi: colour powder on walls and road, dye: on the four friends
 export const WINDOW = '#355468', BULB = '#fff3a8', KERB = '#ffcf34';
 // Soft random blotches. The random numbers come from a small picture, which is much cheaper for a phone than working them out for every dot
 export const noise = (() => { const n = 128, d = new Uint8Array(n * n); let a = 7; for (let i = 0; i < d.length; i++) { a = a * 16807 % 2147483647; d[i] = a >> 8 & 255; } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return { value: t }; })();
 export const NOISE = 'uniform sampler2D uNoise;float vn(vec2 p){vec2 i=floor(p),f=p-i;return texture2D(uNoise,(i+f*f*(3.-2.*f)+.5)/128.).r;}';
+// Holi powder: big soft patches in five colours. p: a place on the surface, k: how much
+export const POWDER = 'vec3 gulal(vec3 c,vec2 p,float k){float a=vn(p)+(vn(p*6.3+3.)-.5)*.24+(vn(p*17.)-.5)*.12,h=vn(p*.31+9.)*3.1;vec3 q=h<1.05?vec3(1.,.03,.27):h<1.4?vec3(1.,.55,.02):h<1.75?vec3(.05,.6,.12):h<2.1?vec3(.04,.27,1.):vec3(1.,.2,.02);return mix(c,q*(.75+.35*vn(p*5.)),smoothstep(.5,.6,a)*k);}';
 const BEAM = 'if(uNight>.03){vec3 q=vW-uLamp;float far=length(q);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.6)*smoothstep(.8,.97,dot(q/far,uAim))*uNight*40./(30.+far*far*.5);}';
 function town(kind) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true }), c = v => ({ value: new THREE.Color(v) });
   m.customProgramCacheKey = () => 'town-' + kind;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uNoise: noise, uNight: air.night, uLamp: air.lamp, uAim: air.aim, uWin: c(WINDOW), uBulb: c(BULB), uKerb: c(KERB) });
+    Object.assign(s.uniforms, { uNoise: noise, uNight: air.night, uLamp: air.lamp, uAim: air.aim, uHoli: air.holi, uWin: c(WINDOW), uBulb: c(BULB), uKerb: c(KERB) });
     s.vertexShader = 'uniform vec3 uWin,uBulb,uKerb;varying vec3 vW;varying vec2 vG;float same(vec3 a,vec3 b){vec3 d=abs(a-b);return step(d.x+d.y+d.z,.01);}\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vW=(modelMatrix*vec4(position,1.)).xyz;
+      vec4 wp=vec4(position,1.);
+      #ifdef USE_INSTANCING
+      wp=instanceMatrix*wp;
+      #endif
+      vW=(modelMatrix*wp).xyz;
       vG=vec2(same(color,uWin)*step(.42,fract(sin(dot(floor(position.xz*.3)+floor(position.y*.3),vec2(12.9,78.2)))*437.5))+same(color,uBulb)*1.8,same(color,uKerb));`);
-    s.fragmentShader = 'uniform float uNight;uniform vec3 uLamp,uAim;varying vec3 vW;varying vec2 vG;\n' + NOISE + '\n' + s.fragmentShader
+    s.fragmentShader = 'uniform float uNight,uHoli;uniform vec3 uLamp,uAim;varying vec3 vW;varying vec2 vG;\n' + NOISE + POWDER + '\n' + s.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + (kind == 'ground'
-        ? 'diffuseColor.rgb*=.8+.27*(vn(vW.xz*2.3)*.6+vn(vW.xz*.21)*.8);if(vG.y>.5)diffuseColor.rgb=mix(vec3(.035,.03,.04),vec3(1.,.62,.05),step(.5,fract((vW.x+vW.z)*.3)));'
-        : 'diffuseColor.rgb*=mix(.62,1.,smoothstep(-.2,2.4,vW.y))*(.9+.17*vn(vec2(vW.x+vW.z,vW.y*.45)*.9));'))
+        ? 'diffuseColor.rgb*=.8+.27*(vn(vW.xz*2.3)*.6+vn(vW.xz*.21)*.8);if(vG.y>.5)diffuseColor.rgb=mix(vec3(.035,.03,.04),vec3(1.,.62,.05),step(.5,fract((vW.x+vW.z)*.3)));if(uHoli>.01)diffuseColor.rgb=gulal(diffuseColor.rgb,vW.xz*.42,uHoli*.72);'
+        : 'diffuseColor.rgb*=mix(.62,1.,smoothstep(-.2,2.4,vW.y))*(.9+.17*vn(vec2(vW.x+vW.z,vW.y*.45)*.9));if(uHoli>.01)diffuseColor.rgb=gulal(diffuseColor.rgb,vec2(vW.x+vW.z,vW.y)*.75,uHoli*.7*(1.-smoothstep(1.2,3.6,vW.y)));'))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vG.x*uNight*vec3(1.,.66,.28);' + BEAM);
   };
   return m;

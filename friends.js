@@ -2,6 +2,7 @@
    Only for show. Nothing here may change the driving. Used by game.js and blender/viewer.html. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { air, noise, NOISE, POWDER } from './kit.js';
 
 export const MOODS = ['calm', 'worried', 'scream', 'dazed'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
@@ -48,8 +49,8 @@ function prepare(root, name) {
   const g = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), uv: new THREE.BufferAttribute(uv, 2), skinIndex: new THREE.BufferAttribute(bone, 4), skinWeight: new THREE.BufferAttribute(weight, 4, true), shine: new THREE.BufferAttribute(shine, 1, true) };
   const mat = meshes.find(m => m.material.roughness > .5).material; if (mat.map) mat.map.anisotropy = 4;
   mat.onBeforeCompile = s => { // one material, shiny where the model is glossy
-    s.vertexShader = 'attribute float shine; varying float vShine;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vShine = shine;');
-    s.fragmentShader = 'varying float vShine;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, vShine);');
+    s.uniforms.uNoise = noise; s.uniforms.uDye = air.dye; s.vertexShader = 'attribute float shine; varying float vShine; varying vec3 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vShine = shine; vP = position;');
+    s.fragmentShader = 'varying float vShine; varying vec3 vP; uniform float uDye;\n' + NOISE + POWDER + '\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (uDye > .01) diffuseColor.rgb = gulal(diffuseColor.rgb, vec2(vP.x + vP.z * .7 + 40., vP.y - vP.z * .4 + 40.) * 5.5, uDye);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, vShine);');
   };
   return { name, attributes: g, waves, parts, shade, mat, nodes: nodes.map((o, i) => ({ name: o.name, at: o.position.clone(), up: above[i], undo: new THREE.Matrix4().makeTranslation(home[i].negate()) })).concat(legs) };
 }
