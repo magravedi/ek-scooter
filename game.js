@@ -5,16 +5,17 @@ import * as THREE from 'three';
 import { FRIENDS, loadFriend, friend, pose, push as shove } from './friends.js';
 import { Build, clamp, lerp, ease, turnTo, rng, pick, air } from './kit.js';
 import * as city from './city.js';
-import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS, SKILLS, SHOUTS, DEALS, SPECIALS, CALLS } from './orders.js';
+import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS, SKILLS, SHOUTS, DEALS, SPECIALS, CALLS, RACES, RIVALS } from './orders.js';
 import * as daily from './daily.js';
 import { makeScooter } from './scooter.js';
-import { itemMesh, rider, spawn, policeBike, flagGate } from './things.js';
+import { itemMesh, rider, spawn, policeBike, rivalBike, flagGate } from './things.js';
+import { makeRail } from './rail.js';
 import { makeMess } from './crash.js';
 import { makeBand } from './music.js';
 import { makeSky, makeBirds, spotTexture, DAY_START } from './sky.js';
 {
 const $ = id => document.getElementById(id);
-const { P, N, HALF, ROAD, warp, unwarp, heading, bendDir, DIRS, line } = city;
+const { P, N, HALF, ROAD, warp, unwarp, heading, bendDir, DIRS, line, RAIL } = city;
 
 /* ---------- Tuning: change the feel of the game here ---------- */
 const T = {
@@ -133,13 +134,18 @@ function fix(o) { [o.x, o.z] = warp(...o.f); o.m.position.set(o.x, 0, o.z); o.m.
     }
   }
 }
+{ // nothing stands or wanders on the railway crossings
+  const busyTrack = f => { const j = Math.round((f[1] + HALF) / P); return Math.abs(f[1] - line(j)) < 8 && Math.abs(f[0] - RAIL.x) < 13; };
+  for (let i = still.length; i--;) if (busyTrack(still[i].f)) { still[i].m.removeFromParent(); still.splice(i, 1); } for (let i = goats.length; i--;) if (busyTrack(goats[i].base)) { goats[i].m.removeFromParent(); goats.splice(i, 1); }
+}
+const rail = makeRail(scene);
 function callFolk() { // once the city stands
   for (const [i, f] of city.FOLK.entries()) { const w = warp(...f); folk.push(Object.assign(put({ hx: w[0], hz: w[1], x: w[0], z: w[1], jump: 0, h: i * 1.7 }, 'folk' + i % 4))); }
   folk.push(...cops);
 }
 const cops = [0, 1, 2].map(i => { const m = rider(i == 1 ? '#fffaf0' : '#c9a25a', '#a07c3c', '#1f1722', { stand: true, mo: i != 2, bun: i == 2, cap: i == 1 ? '#fffaf0' : '#8a3a2a', arms: .2 }); scene.add(m); return { m, k: 'cop', base: .8, hx: 999, hz: 999, x: 999, z: 999, jump: 0, h: 0 }; }); // policemen on duty. Like everybody, they jump clear
 const busy = () => clamp(level() / 12, 0, 1), awake = o => o.rank < .45 + .55 * busy(); // the town fills up as you deliver more
-const SHAPE = { cow: [[0, 0, .5], [-.6, 0, .42], [.6, 0, .4], [-1.05, 0, .24]], cart: [[0, .55, .66], [0, -.55, .66]], auto: [[0, .55, .66], [0, -.6, .6]], goat: [[0, 0, .3]], naka: [[0, .7, .4], [0, 0, .4], [0, -.7, .4]] }; // solid circles: right, back, radius
+const SHAPE = { cow: [[0, 0, .5], [-.6, 0, .42], [.6, 0, .4], [-1.05, 0, .24]], cart: [[0, .55, .66], [0, -.55, .66]], auto: [[0, .55, .66], [0, -.6, .6]], rival: [[0, -.75, .36], [0, .05, .4], [0, .85, .4]], goat: [[0, 0, .3]], naka: [[0, .7, .4], [0, 0, .4], [0, -.7, .4]] }; // solid circles: right, back, radius
 const SCOOTER = [[0, -.78, .34], [0, .1, .36], [0, .95, .36]];
 const L = 7.6, LANE = 2.7;
 function autoGo(o) { // choose where to turn next
@@ -157,13 +163,26 @@ function autoPlace(o, hidden) { // put an auto on a random street, out of sight
   for (let k = 0; k < 40; k++) {
     const a = [o.R() * (N + 1) | 0, o.R() * (N + 1) | 0], d = o.R() * 4 | 0; if (!city.hasRoad(...a, d)) continue;
     Object.assign(o, { a, d, b: [a[0] + DIRS[d][0], a[1] + DIRS[d][1]], s: o.R() * (P - 2 * L), v: 6, stuck: 0, brave: 0 });
+    if (d % 2 && Math.min(a[0], o.b[0]) == RAIL.c && Math.abs(L + o.s - P / 2) < 9) { o.a = null; continue; } // never on the railway
     const w = warp(...autoSpot(o, Math.min(o.s, P - 2 * L))), g = Math.hypot(w[0] - G.x, w[1] - G.z);
     if ((hidden ? g > 75 : g > 22) && g < 150 && autos.every(q => q == o || !q.a || Math.hypot(q.x - w[0], q.z - w[1]) > 12)) { [o.x, o.z] = w; autoGo(o); return; }
   }
   o.x ??= 999; o.z ??= 999;
 }
 for (let i = 0; i < 12; i++) autos.push(put({ R: rng(900 + i), i, x: 999, z: 999, h: 0, vx: 0, vz: 0 }, 'auto'));
+function gateFor(o) { // metres from an auto to the closed gate in front of it, or nothing
+  if (o.d % 2 == 0 || Math.min(o.a[0], o.b[0]) != RAIL.c || !rail.shut[o.a[1]]) return; const left = P / 2 - RAIL.gate - 1.9 - L - o.s; if (left > -.8) return Math.max(0, left);
+  const track = P / 2 - 4.2 - L - o.s; if (track > -.9 && rail.closed(o.a[1])) return Math.max(0, track); // already between the gates: stop before the rails
+}
+const onTrack = (o, w) => { const f = unwarp(o.x, o.z), j = Math.round((f[1] + HALF) / P); return Math.abs(f[1] - line(j)) < 8 && Math.abs(f[0] - RAIL.x) < w ? j : -1; };
+function trains(dt) {
+  if (rail.waits > 5) for (const o of autos) if (o.a && onTrack(o, 3.6) >= 0) autoPlace(o, true); // an auto that cannot get off the track must not hold up the town
+  const here = [G.mode == 'crash' ? G.mid : G, G.rival, G.cop?.run ? G.cop : null, ...autos.filter(o => o.a)].filter(Boolean).map(o => onTrack(o, 3.6)), was = rail.waits;
+  rail.step(dt, level() >= 2, j => here.includes(j)); if (was < .3 && rail.waits >= .3) { sfx('train'); if (onTrack(G, 3.6) >= 0) say('The train waits for you!', 1600); }
+  const f = unwarp(G.x, G.z), j = clamp(Math.round((f[1] + HALF) / P), 0, N), far = Math.hypot(f[0] - RAIL.x, f[1] - line(j)); if (rail.shut[j] && far < 60) { if (!rail.told) { rail.told = 1; sfx('train'); } if ((rail.bell = (rail.bell || 0) - dt) <= 0) { rail.bell = .42; sfx('bell'); } if (rail.passing(j) && (rail.clack = (rail.clack || 0) - dt) <= 0) { rail.clack = .3; sfx('clack'); } } else rail.told = 0;
+}
 function street(dt) {
+  trains(dt); if (G.mode == 'ride' || G.mode == 'crash') rivalRides(dt);
   const many = 5 + Math.round(7 * busy());
   for (const o of autos) {
     o.on = o.i < many; if (!o.on) { o.x = o.z = 999; o.a = null; continue; }
@@ -172,7 +191,7 @@ function street(dt) {
     const watch = (x, z, reach) => { const dx = x - o.x, dz = z - o.z, a = dx * fx + dz * fz, b = Math.abs(dx * fz - dz * fx); if (a > 0 && a < reach && b < 1.75) want = Math.min(want, a < reach * .62 ? 0 : 2.4); };
     watch(G.x, G.z, 9.5); if (G.mode == 'crash') watch(G.mid.x, G.mid.z, 9.5); // they also stop for a crash
     if (o.brave > 0) o.brave -= dt; else for (const q of autos) if (q != o && q.a) watch(q.x, q.z, 7);
-    for (const g of goats) if (g.live && near(g, 60)) watch(g.x, g.z, 6);
+    for (const g of goats) if (g.live && near(g, 60)) watch(g.x, g.z, 6); const gate = gateFor(o); if (gate !== undefined) { want = Math.min(want, gate * 1.1); o.stuck = 0; if (gate < 1) o.jam = 0; }
     o.jam = o.v < .4 && near(o, 8) && Math.abs(G.v) < 2.5 && !G.parked && !(G.hold > 0) ? (o.jam || 0) + dt : Math.max(0, (o.jam || 0) - dt * .7); // you and an auto block each other: after 4 seconds you can squeeze past
     o.stuck = o.v < .4 ? o.stuck + dt : 0; if (o.stuck > 2.5 + o.i * .3) { o.brave = 2; o.stuck = 0; if (near(o, 25)) sfx('peep'); }
     o.v += clamp(want - o.v, -9 * dt, 4 * dt); o.s += o.v * dt;
@@ -232,7 +251,7 @@ function price(j) { // what the customer pays right now
   const base = ITEMS[j.item].pay + Math.round(j.len / 5), late = j.t <= 0, tip = late ? 0 : Math.round(j.t * 2), stars = 1 + (late ? 0 : 1) + (j.cond > .6 ? 1 : 0);
   return { base: Math.round(base * (.4 + .6 * j.cond) * (late ? .5 : 1)), tip, stars, late };
 }
-function loaded() { const j = G.job; j.phase = 'carry'; j.t = j.limit; j.cond = 1; j.held = false; keepPlace(j.shop); G.tilt = G.tv = 0; G.way = null; G.parked = true; say(ITEMS[j.item].melt ? 'It melts! Go!' : 'Go, go, go!'); sfx('load'); showCard(); }
+function loaded() { const j = G.job; j.phase = 'carry'; j.t = j.limit; j.cond = 1; j.held = false; keepPlace(j.shop); G.tilt = G.tv = 0; G.way = null; G.parked = true; const race = !run && !ITEMS[j.item].to && save.done >= RACES.from && (save.done - RACES.from) % RACES.every == 0; if (race) j.race = { who: RIVALS[((save.done - RACES.from) / RACES.every | 0) % RIVALS.length] }; callRival(); race ? say(`Race ${j.race.who.name}!`, 2200) : say(ITEMS[j.item].melt ? 'It melts! Go!' : 'Go, go, go!'); sfx('load'); showCard(); }
 const keepPlace = at => { const j = G.job; j.from = at; j.fromT = j.t; j.fromCond = j.cond; }; // where Try again starts
 function seen() { // somebody on the way has looked at the special order
   const j = G.job, was = j.who, at = j.home; keepPlace(at); j.leg++; j.home = j.stops[j.leg].s; j.who = CUSTOMERS[j.stops[j.leg].i]; j.held = false; G.tilt = G.tv = G.grip = G.help = 0; G.way = null; G.parked = true; dress(); stand(person(was), at); sfx('coin'); showCard();
@@ -244,16 +263,42 @@ function askSpecial() { // the phone rings
 }
 function nextUp() { if (run) return run.i < run.jobs.length ? nextRun() : endRun(); if (save.done >= CALLS.from && (save.done - CALLS.from) % CALLS.every == 0 && !G.cop) return askSpecial(); newJob(); }
 function delivered() {
-  if (run) return scored(); const j = G.job, p = price(j), sum = p.base + p.tip; j.phase = 'done'; G.tilt = G.tv = G.grip = G.help = 0; G.parked = true;
+  if (run) return scored(); const j = G.job, p = price(j), won = j.race && !j.race.lost ? RACES.prize : 0, sum = p.base + p.tip + won; j.phase = 'done'; if (G.rival) G.rival.off = away(); G.tilt = G.tv = G.grip = G.help = 0; G.parked = true;
   const was = rank(); save.cash += sum; save.done++; save.best = Math.max(save.best, sum); today.cash += sum; today.done++; turn = Math.max(turn + 1, save.done < FIRST_ITEMS.length ? save.done : 0); if (ITEMS[j.item].to) save.special[j.item] = Math.max(save.special[j.item] || 0, p.stars); keepSave();
-  const deal = save.done > SKILLS.from; G.deal = deal ? { sum, stars: p.stars, who: j.who.name } : null; G.wait = deal ? 3.4 : 2.6; G.last = { ...p, sum, item: j.item, who: j.who.name }; sfx('win'); buzz(40); note(j, p, sum); showCard(); if (rank() != was) say(`${rank()}!`, 2400);
+  const deal = save.done > SKILLS.from; G.deal = deal ? { sum: sum - won, won, stars: p.stars, who: j.who.name } : null; G.wait = deal ? 3.4 : 2.6; G.last = { ...p, sum, won, item: j.item, who: j.who.name }; sfx('win'); buzz(40); note(j, p, sum, won); showCard(); if (rank() != was) say(`${rank()}!`, 2400);
 }
+/* ---------- Rival riders. Who they are and how fast is in orders.js ---------- */
+const racers = {}, away = () => [G.x > 0 ? line(0) : line(N), G.z > 0 ? line(0) : line(N)]; // where a rival goes after the race: the far corner of the town
+function callRival() { // the rival waits a little ahead of you and sets off when you do
+  const j = G.job, r = j?.race; G.rival = null; if (!r || j.phase != 'carry') return; r.lost = false;
+  const f = unwarp(G.x, G.z), way = city.route(f, j.home.flat, [Math.sin(G.h), -Math.cos(G.h)]).points, a = ahead(way, 6), b = ahead(way, 8), h = heading(b[0] - a[0], b[1] - a[1]);
+  racers[r.who.name] ||= (() => { const m = rivalBike(r.who); m.visible = false; scene.add(m); return m; })(); G.rival = { k: 'rival', who: r.who, m: racers[r.who.name], x: a[0], z: a[1], h, v: 0, vx: 0, vz: 0, wob: 0, wait: 0, hit: -9, there: 0, t: 0, lead: 0 };
+}
+function rivalRides(dt) {
+  const r = G.rival; if (!r) return; const j = G.job; r.t += dt; if (G.parked && !r.off && r.t < 60) return; const goal = r.off || j.home.flat, f = unwarp(r.x, r.z);
+  if (r.off && (r.gone = (r.gone || 0) + dt) > 5 && !near(r, 60)) { G.rival = null; return; }
+  if (!r.way || (r.wayT -= dt) <= 0) { const w = city.route(f, goal, [Math.sin(r.h), -Math.cos(r.h)]); r.way = w.points; r.left = w.length; r.wayT = .3; if (G.way && !r.off) r.lead = r.left - city.route(unwarp(G.x, G.z), goal).length; } // lead: how many metres you are in front
+  const door = warp(...goal), togo = Math.hypot(door[0] - r.x, door[1] - r.z), last = togo < 13; if (last) r.left = togo;
+  // Where to ride: on the left, a little restless, around whatever stands in the way
+  const fx = Math.sin(r.h), fz = -Math.cos(r.h); let off = last ? 0 : 1.9 + Math.sin(G.clock * 1.3) * .5; for (const o of [G, ...still, ...autos]) { if (Math.abs(o.x - r.x) > 13 || Math.abs(o.z - r.z) > 13 || (o.k && !['cow', 'cart', 'naka', 'auto'].includes(o.k)) || (o.rank !== undefined && !awake(o))) continue; const dx = o.x - r.x, dz = o.z - r.z, a = dx * fx + dz * fz, b = -dx * fz + dz * fx; if (a > -.5 && a < 12 && Math.abs(b) < 1.9) off += (b > 0 ? 1 : -1) * 2.3 * (1 - a / 20); }
+  off = last ? 0 : clamp(off, -3.9, 4); const p = last ? door : ahead(r.way, 4.5 + r.v * .25), pl = Math.hypot(p[0] - r.x, p[1] - r.z) || 1, ux = (p[0] - r.x) / pl, uz = (p[1] - r.z) / pl, a = heading(p[0] + uz * off - r.x, p[1] - ux * off - r.z), turnBy = turnTo(r.h, a);
+  let want = r.off ? 11 : clamp(RACES.pace * (1 + r.lead / 90), RACES.pace * .8, RACES.pace * 1.3); if (Math.abs(turnBy) > .45) want = Math.min(want, 5.5); if (!r.off && last) want = Math.min(want, Math.max(0, (togo - 2) * 1.2)); if (r.wob > 0) { r.wob -= dt; want = Math.min(want, 3); }
+  { const k = clamp(Math.round((f[1] + HALF) / P), 0, N), d = f[0] - RAIL.x, s = Math.sign(d), left = Math.abs(d) - RAIL.gate - 1.5; if (rail.shut[k] && Math.abs(f[1] - line(k)) < 8 && left > -1 && left < 12 && fx * s < -.5) want = Math.min(want, Math.max(0, left * 1.2)); } // waits at the gate like everybody
+  r.v = want < r.v ? Math.max(want, r.v - 13 * dt) : Math.min(want, r.v + 5.5 * dt); r.h += turnTo(r.h, a) * (1 - Math.exp(-7 * dt)) * Math.min(1, r.v / 2); r.st = ease(r.st || 0, clamp(turnBy, -1, 1), 6, dt); r.vx = Math.sin(r.h) * r.v; r.vz = -Math.cos(r.h) * r.v; r.x += r.vx * dt; r.z += r.vz * dt;
+  { const w = outOfWall(r.x, r.z, .7); [r.x, r.z] = w; }
+  if (!r.off && togo < 3 && carrying() && (r.there += dt) > RACES.wait) { j.race.lost = true; r.off = away(); r.way = null; say(`${r.who.name} was first!`, 1800); sfx('peep'); }
+}
+function bumpRival() { // elbows: you both wobble, the rival more. Never a crash
+  const r = G.rival; if (!r || !near(r, 5) || G.y > .9) return; const { hit } = meet(r); if (!hit) return; G.x += hit[0] * hit[2] * .4; G.z += hit[1] * hit[2] * .4; r.x -= hit[0] * hit[2] * .7; r.z -= hit[1] * hit[2] * .7;
+  if (G.clock - r.hit < 4 || Math.abs(G.v) + r.v < 3) return; r.hit = G.clock; r.wob = 1.7; r.v *= .5; G.v *= .93; kick(.22); G.shake = Math.max(G.shake, .3); sfx('bonk'); buzz(40); puff(r.x, .3, r.z, 3, .5); stunt(10, 'Takkar!');
+}
+
 /* ---------- Today's challenge. Orders, rules and points are in daily.js ----------
    No police, petrol, garage, tea or haggling, and no upgrades, so a new player and an old one can compare scores. */
 const best = () => save.daily.day == daily.today() ? save.daily.best || 0 : 0, dared = daily.dare();
 function startRun(key = daily.today()) {
   audioOn(); hideAll(); const was = run ? run.was : day; run = null; const far = item => { const s = city.shopSpot(item); return CUSTOMERS.map((c, i) => [i, city.route(s.flat, city.homeSpot(c).flat).length]); };
-  run = { ...daily.plan(key, FIRST_ITEMS, far), i: 0, score: 0, list: [], fell: 0, was }; day = run.rule.day ?? DAY_START; nextRun();
+  rail.reset(); run = { ...daily.plan(key, FIRST_ITEMS, far), i: 0, score: 0, list: [], fell: 0, was }; day = run.rule.day ?? DAY_START; nextRun();
 }
 function nextRun() { const q = run.jobs[run.i]; run.fell = 0; $('note').hidden = true; const j = newJob(q.item, q.who); j.phase = 'carry'; reset(j.shop, j); loaded(); say(run.i ? `Order ${run.i + 1} of ${run.jobs.length}!` : run.rule.name + '!', 1800); }
 function scored() {
@@ -277,7 +322,7 @@ async function share() { // the phone's own share menu, or copy
 /* ---------- What the friends can do. Numbers are in SKILLS, see orders.js ---------- */
 function haggle() { // Pinky asks for more. Happy customers usually give in, grumpy ones pay less
   const d = G.deal; if (!d) return; G.deal = null; const yes = Math.random() < SKILLS.luck[d.stars], n = Math.round(d.sum * (yes ? SKILLS.more : SKILLS.less)); save.cash = Math.max(0, save.cash + (yes ? n : -n)); today.cash += yes ? n : -n; G.wait = 2.6; keepSave();
-  $('nwho').textContent = yes ? `Pinky got ₹${n} more!` : `Pinky asked too much: -₹${n}`; $('nsay').textContent = `“${any(DEALS[yes ? 'yes' : 'no'])}”`; $('npay').textContent = `${d.who} paid ₹${d.sum + (yes ? n : -n)} in the end`; showNote(3200); sfx(yes ? 'coin' : 'creak');
+  $('nwho').textContent = yes ? `Pinky got ₹${n} more!` : `Pinky asked too much: -₹${n}`; $('nsay').textContent = `“${any(DEALS[yes ? 'yes' : 'no'])}”`; $('npay').textContent = `${d.who} paid ₹${d.sum + d.won + (yes ? n : -n)} in the end`; showNote(3200); sfx(yes ? 'coin' : 'creak');
 }
 function holdOn() { // Bunty hugs the food for a few seconds, once per delivery
   if (!carrying() || G.job.held || !(G.help > 0)) return; G.job.held = true; G.help = 0; G.grip = SKILLS.hold; G.warned = G.clock; say('Pakad liya!', 1200); buzz(40); sfx('load');
@@ -290,6 +335,7 @@ function lookout(dt) { // Chotu stands in front and shouts what is coming, and w
     if (r.t < .75 || r.t > SKILLS.warn || G.clock < (o.called || 0) || Math.abs(r.b) > (o.k == 'pothole' ? 1.1 : o.k == 'breaker' ? ROAD : 1.75) || (o.k == 'breaker' && G.v < 9.5)) continue; if (!best || r.t < best.t) best = r;
   }
   const cop = G.v > T.limit && !G.cop && G.clock > copWait && cops.find(c => { if (!c.post || c.seen) return false; const r = rel(c.post); return r.a > 14 && r.a < 40 && Math.abs(r.b) < 8; }); if (cop && !(cop.called == cop.post)) { cop.called = cop.post; return shout('police', 0, 'Slow down'); }
+  { const f = unwarp(G.x, G.z), j = clamp(Math.round((f[1] + HALF) / P), 0, N), d = RAIL.x - f[0], a = Math.abs(d) - RAIL.gate; if (rail.shut[j] && rail.called != j && Math.abs(f[1] - line(j)) < 6 && d * fx > 0 && a > 3 && a < 34) { rail.called = j; return shout('phatak', 0, 'Train! Slow down'); } if (!rail.shut[rail.called]) rail.called = -1; }
   if (!best) return; best.o.called = G.clock + 8;
   const free = s => { const x = G.x + fx * best.a * .6 - fz * s * 2.3, z = G.z + fz * best.a * .6 + fx * s * 2.3; return city.onRoad(...unwarp(x, z)) && all.every(r => r == best || r.o.k == 'pothole' || r.t > SKILLS.warn + 1 || Math.abs(r.b - s * 2.3) > 1.6); }; // is there road, with nobody on it?
   const s = best.b > 0 ? -1 : 1, way = best.o.k == 'breaker' ? 0 : free(s) ? s : Math.abs(best.b) < .8 && free(-s) ? -s : 0; shout(best.o.k, way, way < 0 ? 'Go left' : way > 0 ? 'Go right' : 'Slow down');
@@ -324,7 +370,7 @@ const input = { steer: 0, gas: false, brake: false };
 function reset(at, job) { // stand the scooter up at a place { x, z, h }
   G = { mode: 'ride', x: at.x, z: at.z, h: at.h, v: 0, pull: 0, y: 0, vy: 0, st: 0, tilt: 0, tv: 0, clock: G.clock || 0, shake: 0, honk: 0, warned: -9, scrape: -9, bodies: [], cause: '', job, hold: 0, parked: true, saved: false, wait: 0, cy: at.h, road: true, trip: 0 };
   mess.clear(crew); mount(); $('hud').classList.remove('bang'); $('boom').className = ''; rig.visible = true; for (const o of autos) if (o.a && Math.hypot(o.x - G.x, o.z - G.z) < 16) autoPlace(o, true);
-  dress(); place(0); camReady = false; showCard();
+  callRival(); dress(); place(0); camReady = false; showCard();
 }
 function backOnRoad() { const f = unwarp(G.x, G.z), a = city.nearRoad(...f), d = a.up ? [0, 1] : [1, 0], b = bendDir(a.x, a.z, ...d), s = Math.abs(turnTo(G.h, heading(...b))) < Math.PI / 2 ? 1 : -1, l = [d[1] * s * LANE, -d[0] * s * LANE]; const w = warp(a.x + l[0], a.z + l[1]); return { x: w[0], z: w[1], h: heading(b[0] * s, b[1] * s) }; }
 const kick = p => { if (carrying()) { const it = ITEMS[G.job.item]; p *= steady(); G.tv += p * it.jolt * (Math.abs(G.tilt) > .04 ? Math.sign(G.tilt) : Math.random() < .5 ? -1 : 1); hurt(p * .09); } };
@@ -364,7 +410,7 @@ function ride(dt) {
     if (a > .5 && G.tilt * G.tv > 0 && G.clock - G.warned > 1.2) { G.warned = G.clock; say(G.tilt > 0 ? 'Steer right!' : 'Steer left!'); buzz(25); sfx('creak'); }
     G.peak = Math.max(G.peak || 0, a); if (G.peak > .62 && a < .16 && Math.abs(G.tv) < .6) { G.peak = 0; stunt(10, 'Kya balance!'); }
   } else { G.tilt = ease(G.tilt, 0, 5, dt); G.tv = G.peak = 0; }
-  if (solid(dt) || others()) return; lookout(dt);
+  if (solid(dt) || railway() || others()) return; bumpRival(); lookout(dt);
   if (town(dt, fast)) return;
   // The stop circle
   const g = stopAt(); if (!g || G.busy || G.test) return; const d = Math.hypot(G.x - g.x, G.z - g.z);
@@ -381,6 +427,14 @@ function solid(dt) { // walls, trees and water. Hard hits crash, soft ones slide
   if (G.clock - G.scrape > .5) { kick(.08 + into * .06); G.shake = Math.max(G.shake, .1 + into * .07); sfx(into > 2.5 ? 'thud' : 'scrape'); puff(G.x + fx, .3, G.z + fz, 2, .5); } G.scrape = G.clock;
   if (G.v < 0) { G.v = 0; return false; }
   const s = fx * -nz + fz * nx >= 0 ? 1 : -1, slide = heading(-nz * s, nx * s); G.h += turnTo(G.h, slide) * (1 - Math.exp(-5 * dt)); G.v = Math.max(Math.min(G.v, 2), G.v - into * 5 * dt); return false;
+}
+function railway() { // the railway: gates stop you, the train never touches you
+  const f = unwarp(G.x, G.z), j = Math.round((f[1] + HALF) / P), d = f[0] - RAIL.x, D = Math.abs(d), s = Math.sign(d) || 1, was = G.side; if (Math.abs(f[1] - line(j)) > 8 || D > 9) { G.side = 0; return false; } G.side = s;
+  const into = -s * Math.sin(G.h) * G.v, back = to => { [G.x, G.z] = warp(RAIL.x + s * Math.min(to, D + .12), f[1]); if (into > 0) G.v = 0; };
+  if (was && was != s) { if (rail.shut[j]) { stunt(10, 'Phatak paar!'); sfx('whoosh'); } else if (Math.abs(G.v) > 8 && G.y <= 0) { kick(.12); G.shake = Math.max(G.shake, .25); sfx('bump'); } }
+  if (rail.passing(j) && D < 3) { back(3); if (into > 1) { kick(.3); G.shake = .5; sfx('thud'); say('Arre, the train!'); } return false; }
+  if (rail.closed(j) && into > .05 && D > RAIL.gate - .1 && D < RAIL.gate + 1.3) { if (into > T.smash) { crash('phatak'); return true; } if (into > 1.5) { kick(.1 + into * .05); G.shake = Math.max(G.shake, .3); sfx('thud'); } if (into > .8) say('Phatak is closed!', 1400); back(RAIL.gate + 1.3); }
+  return false;
 }
 const CHEER = ['Bach gaya!', 'Close one!', 'Arre baap re!', 'Side please!'];
 function others() { // everything standing or moving on the street
@@ -399,7 +453,8 @@ function others() { // everything standing or moving on the street
     if (o.jam > 4 && G.v < 5) continue; const { hit, gap } = meet(o); if (G.y > .9) continue;
     if (hit) {
       const close = -((fx - (o.vx || 0)) * hit[0] + (fz - (o.vz || 0)) * hit[1]); if (close > T.hit) { crash(o.k); return true; }
-      G.x += hit[0] * hit[2]; G.z += hit[1] * hit[2]; G.v *= .9; if (close > 0 && G.v > 0) { const s = fz * hit[0] - fx * hit[1] >= 0 ? 1 : -1; G.h += turnTo(G.h, heading(-hit[1] * s, hit[0] * s)) * .06; } // a soft bump slides you around it if (o.k == 'goat') o.scared = 2; if (o.k == 'auto') o.v = 0;
+      G.x += hit[0] * hit[2]; G.z += hit[1] * hit[2]; G.v *= .9; if (close > 0 && G.v > 0) { const s = fz * hit[0] - fx * hit[1] >= 0 ? 1 : -1; G.h += turnTo(G.h, heading(-hit[1] * s, hit[0] * s)) * .06; } // a soft bump slides you around it
+      if (o.k == 'goat') o.scared = 2;
       if (G.clock > o.wait) { o.wait = G.clock + 1; kick(.2); sfx(o.k == 'cow' ? 'moo' : 'thud'); if (o.k == 'cow') say('Moo.'); if (o.k == 'auto') say('Arre bhai!'); }
     } else if (gap < .75 && G.v > 6.5 && G.clock > o.wait) { const d = (o.x - G.x) * fx + (o.z - G.z) * fz; if (d < 0) { o.wait = G.clock + 6; if (o.k != 'naka') stunt(5, any(CHEER)); } }
   }
@@ -461,7 +516,7 @@ function onDuty() { // new posts with every order
 }
 function police(dt, fast) {
   const c = G.cop; if (!c) {
-    if (law() && G.clock > copWait && !(G.hold > 0)) for (const [i, o] of cops.entries()) if (o.post && !o.seen && Math.hypot(o.post.x - G.x, o.post.z - G.z) < 9) {
+    if (law() && !G.rival && G.clock > copWait && !(G.hold > 0)) for (const [i, o] of cops.entries()) if (o.post && !o.seen && Math.hypot(o.post.x - G.x, o.post.z - G.z) < 9) {
       o.seen = true; const why = G.v > T.limit ? 'speed' : !save.licence && G.v > 3 && Math.random() < .4 ? 'papers' : ''; if (!why) continue;
       G.cop = { why, o, i, t: 6, kmh: Math.round(G.v * 3.6) }; sfx('whistle'); buzz(80); say('Ruko! Police!', 1800); break;
     }
@@ -494,7 +549,7 @@ function honk() {
 }
 
 /* ---------- Crash: everything becomes a loose tumbling body. How the food breaks is in crash.js ---------- */
-const BOOM = { tip: 'धड़ाम!', wall: 'धाड़!', cow: 'मूऽऽ!', goat: 'मेंऽऽ!', auto: 'ठाँय!', cart: 'फचाक!', lake: 'छपाक!', naka: 'टनाटन!' }; // the big comic word
+const BOOM = { tip: 'धड़ाम!', wall: 'धाड़!', cow: 'मूऽऽ!', goat: 'मेंऽऽ!', auto: 'ठाँय!', cart: 'फचाक!', lake: 'छपाक!', naka: 'टनाटन!', phatak: 'खटाक!' }; // the big comic word
 const SHOW = 2.1, sat = [0, 0, 0, 0]; // seconds of crash before the end screen, and how far each friend sits up (0 to 1)
 function crash(cause) {
   const load = carrying(), k = load ? G.job.item : null; G.mode = 'crash'; if (G.cop) copWait = G.clock + 40; G.cop = G.test = G.busy = G.jump = null; crew[3].m.visible = true; pusher.visible = false; under.visible = false; G.cause = cause; G.after = 0; G.lost = load; if (run && load) run.fell++; G.hold = 0; G.shake = calm ? 0 : 1.5; sfx('crash'); if (!EK.manual) band?.fall(); if (cause == 'lake') sfx('splash');
@@ -596,6 +651,7 @@ function place(dt) {
     const f = fly; f.t += dt / .6; const to = f.to || cargo.localToWorld(HANDS.set(0, f.m.half.y, 0)), t = clamp(f.t, 0, 1), e = t * t * (3 - 2 * t); f.m.position.lerpVectors(f.from, to, e); f.m.position.y += Math.sin(t * Math.PI) * .9; f.m.rotation.set(0, e * 6.28, 0);
     if (t >= 1) { if (!f.to) { cargo.add(f.m); f.m.position.set(0, f.m.half.y, 0); } f.m.rotation.set(0, 0, 0); fly = null; }
   }
+  rail.draw(near, G.clock); for (const k in racers) racers[k].visible = racers[k] == G.rival?.m && near(G.rival, 110); if (G.rival) { const r = G.rival, w = r.wob > 0 ? Math.sin(G.clock * 15) * .3 * Math.min(1, r.wob) : 0; r.m.position.set(r.x, 0, r.z); r.m.rotation.set(0, -r.h, -(r.st || 0) * .3 * Math.min(1, r.v / 6) + w, 'YXZ'); r.m.who.arms.forEach((a, i) => a.rotation.x = r.off && i && j?.race?.lost ? 2.8 + Math.sin(G.clock * 9) * .3 : a.rest); }
   const chase = G.cop?.run && G.mode == 'ride'; bikeCop.visible = !!chase; if (chase) { const c = G.cop; bikeCop.position.set(c.x, 0, c.z); bikeCop.rotation.y = -c.h; bikeCop.lamps.forEach((l, i) => l.scale.setScalar(Math.floor(G.clock * 7) % 2 == i ? 1.7 : .7)); }
   gates.forEach((m, i) => { const q = G.test, a = q?.gates[i], b = q?.gates[i + 1] || q?.gates[i - 1]; m.visible = !!q && i >= q.i && G.mode == 'ride'; if (m.visible) { m.position.set(a.x, 0, a.z); m.rotation.y = -heading(b.x - a.x, b.z - a.z); m.scale.setScalar(i == q.i ? 1 : .8); } });
   mark.visible = !!g && G.mode == 'ride' && !(G.hold > 0) && !G.busy && !G.test;
@@ -669,6 +725,9 @@ function sfx(k) {
   if (k == 'fill') for (let i = 0; i < 9; i++) tone('sine', 220 + i * 22, 300 + i * 24, .11, .1, i * .16);
   if (k == 'ring') for (const at of [0, .1, .2, .3, .7, .8, .9, 1]) tone('square', at * 10 % 2 < 1 ? 880 : 1046, at * 10 % 2 < 1 ? 880 : 1046, .09, .05, at);
   if (k == 'shout') { tone('triangle', 480, 900, .09, .16); tone('sawtooth', 900, 620, .2, .05, .09); tone('triangle', 900, 620, .2, .15, .09); }
+  if (k == 'bell') { tone('triangle', 1180, 1150, .3, .06); tone('sine', 2360, 2300, .2, .025); }
+  if (k == 'train') for (const [t, d] of [[0, .35], [.45, .9]]) for (const f of [311, 370, 466]) tone('sawtooth', f, f * .99, d, .035, t);
+  if (k == 'clack') for (const t of [0, .09]) { tone('sine', 110, 55, .07, .16, t); noise(.05, .07, 1600); }
   if (k == 'peep') { tone('square', 470, 460, .1, .04); tone('square', 470, 460, .18, .04, .15); }
   if (k == 'thud') { tone('sine', 150, 50, .2, .4); noise(.12, .25, 500); }
   if (k == 'scrape') noise(.2, .18, 1400);
@@ -740,12 +799,17 @@ let picture; const mini = $('mini'), DPR = Math.min(devicePixelRatio || 1, 2), t
 function trace(g, k) { if (!G.way) return; g.beginPath(); for (let i = 1; i < G.way.points.length; i++) for (let t = 0; t <= 6; t++) { const a = G.way.points[i - 1], b = G.way.points[i], w = warp(lerp(a[0], b[0], t / 6), lerp(a[1], b[1], t / 6)); g.lineTo(...k(...w)); } g.lineJoin = g.lineCap = 'round'; }
 function dot(g, x, y, r, fill, text, ink = '#2b1230') { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#2b1230'; g.fill(); g.beginPath(); g.arc(x, y, r * .74, 0, 7); g.fillStyle = fill; g.fill(); if (text) { g.fillStyle = ink; g.font = `800 ${r}px "Baloo 2",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + r * .08); } }
 function wedge(g, x, y, r, a) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -r); g.lineTo(r * .72, r * .8); g.lineTo(0, r * .4); g.lineTo(-r * .72, r * .8); g.closePath(); g.fillStyle = '#fff'; g.strokeStyle = '#2b1230'; g.lineWidth = r * .32; g.lineJoin = 'round'; g.stroke(); g.fill(); g.restore(); }
+function drawRail(g, k, u) { // gates, and the train while it runs. Red: closed
+  for (let j = 0; j <= N; j++) dot(g, ...k(...warp(RAIL.x, line(j))), (rail.shut[j] ? 5.2 : 3.6) * u, rail.shut[j] ? '#ff2418' : '#fff6dc'); if (!rail.on) return;
+  g.beginPath(); for (let i = 0; i <= 5; i++) { const z = rail.front() - rail.dir * rail.length * i / 5; if (Math.abs(z) < RAIL.end) g.lineTo(...k(...warp(RAIL.x, z))); } g.lineCap = 'round'; g.strokeStyle = '#2b1230'; g.lineWidth = 7.5 * u; g.stroke(); g.strokeStyle = '#ff8a1c'; g.lineWidth = 4 * u; g.stroke();
+}
 function drawMini() {
   const s = Math.round(mini.clientWidth * DPR); if (!s || !picture) return; if (mini.width != s) mini.width = mini.height = s;
   const g = mini.getContext('2d'), c = s / 2, z = s / 150, a = -(G.cy ?? G.h), cos = Math.cos(a), sin = Math.sin(a), k = (x, y) => { x = (x - G.x) * z; y = (y - G.z) * z; return [c + x * cos - y * sin, c + x * sin + y * cos]; };
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#b9cf8a'; g.fillRect(0, 0, s, s);
   g.save(); g.translate(c, c); g.rotate(a); g.scale(z / city.PIC, z / city.PIC); g.translate(-(G.x + city.SPAN / 2) * city.PIC, -(G.z + city.SPAN / 2) * city.PIC); g.drawImage(picture, 0, 0); g.restore();
   const t = goal(); if (t) { trace(g, k); g.strokeStyle = '#2b1230'; g.lineWidth = 5.4 * DPR; g.stroke(); g.strokeStyle = tint(); g.lineWidth = 3 * DPR; g.stroke(); let [x, y] = k(t.x, t.z); const d = Math.hypot(x - c, y - c), m = c - 9 * DPR; if (d > m) { x = c + (x - c) / d * m; y = c + (y - c) / d * m; } dot(g, x, y, 7.5 * DPR, tint()); }
+  drawRail(g, k, DPR); if (G.rival && !G.rival.off) { const [x, y] = k(G.rival.x, G.rival.z); if (Math.hypot(x - c, y - c) < c - 5 * DPR) dot(g, x, y, 6.5 * DPR, G.rival.who.bike); }
   for (const p of places) { const [x, y] = k(p.sx, p.sz), low = p.kind == 'pump' && save.fuel < .3; if (Math.hypot(x - c, y - c) < c - 6 * DPR && (p.kind != 'rto' || !save.licence)) dot(g, x, y, (low ? 8 + Math.sin(performance.now() / 130) * 1.5 : 5.5) * DPR, DOOR[p.kind].color); }
   const n = [c + Math.sin(a) * (c - 8 * DPR), c - Math.cos(a) * (c - 8 * DPR)]; g.fillStyle = '#2b1230'; g.beginPath(); g.arc(...n, 7 * DPR, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `800 ${10 * DPR}px "Baloo 2",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', n[0], n[1] + DPR);
   wedge(g, c, c, 8 * DPR, G.h + a);
@@ -759,6 +823,7 @@ function drawAtlas(c = $('big'), small) { // small: the little picture on the st
   g.font = `700 ${12.5 * u}px "Baloo 2",sans-serif`; if (!small) for (const [name, cx, cy] of city.LABELS) { const [x, y] = k(...warp(...city.cellMid(cx, cy))); g.strokeStyle = '#fff6dc'; g.lineWidth = 3.4 * u; name.split(' ').forEach((w, i, l) => { const q = y + (i - (l.length - 1) / 2) * 12 * u; g.strokeText(w, x, q); g.fillStyle = '#2b1230'; g.fillText(w, x, q); }); }
   for (const i in SHOPS) { const p = city.shopSpot(i), [x, y] = k(p.sx, p.sz), r = (small ? 27 : 11) * u; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fff6dc'; g.fill(); g.clip(); if (thumbs[i]) g.drawImage(thumbs[i], x - r, y - r, 2 * r, 2 * r); g.restore(); g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = '#2b1230'; g.lineWidth = 2 * u; g.stroke(); }
   if (!small) { spots = []; for (const p of places) { const [x, y] = k(p.sx, p.sz), on = G.detour == p; if (on) { g.beginPath(); g.arc(x, y, 15 * u, 0, 7); g.fillStyle = '#ffc21c'; g.fill(); } dot(g, x, y, 11 * u, p.kind == 'rto' ? '#fff' : DOOR[p.kind].color, DOOR[p.kind].sign, p.kind == 'rto' ? '#e8251a' : '#fff'); spots.push([x / DPR, y / DPR, p]); } }
+  if (!small) drawRail(g, k, u * 1.2);
   const s2 = stopAt(); if (s2) { const [x, y] = k(s2.x, s2.z); if (G.job.phase == 'carry') dot(g, x, y, 10 * u, '#ff4f9a', '★'); else { g.beginPath(); g.arc(x, y, 14 * u, 0, 7); g.strokeStyle = '#ffc21c'; g.lineWidth = 4 * u; g.stroke(); } }
   if (!small) wedge(g, ...k(G.x, G.z), 11 * u, G.h);
 }
@@ -784,9 +849,9 @@ function showCard() { // the order card at the top
 }
 const icons = {}; // round signs for pump, chai, garage and licence office
 function icon(k) { return icons[k] ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 100; dot(c.getContext('2d'), 50, 50, 44, k == 'rto' ? '#fff' : DOOR[k].color, DOOR[k].sign, k == 'rto' ? '#e8251a' : '#fff'); return c.toDataURL(); })(); }
-function note(j, p, sum) { // paid
+function note(j, p, sum, won) { // paid
   pic('npic', j.item); $('nwho').textContent = `${j.who.name} paid ₹${sum}`; $('nsay').textContent = `“${any(j.who.thanks)}”`; $('nstars').textContent = '★'.repeat(p.stars) + '☆'.repeat(3 - p.stars);
-  $('npay').textContent = (p.late ? 'Late, half pay.' : `₹${p.base} for the order, ₹${p.tip} tip.`) + (G.deal ? ['', ' Bad mood, haggling is risky.', ' Haggling may fail.', ' Happy, a good time to haggle!'][p.stars] : ''); showNote(5200);
+  if (won) $('nsay').textContent = `${j.race.who.name}: “${j.race.who.lose}”`; $('npay').textContent = (won ? `You won the race: ₹${won}! ` : j.race ? `${j.race.who.name} was first, no prize. ` : '') + (p.late ? 'Late, half pay.' : `₹${p.base} for the order, ₹${p.tip} tip.`) + (G.deal ? ['', ' Bad mood, haggling is risky.', ' Haggling may fail.', ' Happy, a good time to haggle!'][p.stars] : ''); showNote(5200);
 }
 function showNote(ms) { $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => $('note').hidden = true, ms); }
 const WHY = {
@@ -797,6 +862,7 @@ const WHY = {
   cart: ['Fruit salad', ['You owe one fruit seller an apology.', 'Chotu was looking at the mangoes.']],
   wall: ['Hello, wall', ['Raju parked inside the wall.', 'Pinky wanted to go shopping anyway.']],
   naka: ['Naka bandi', ['The barricade did not move. It never does.', 'Raju thought it was a finishing line.']],
+  phatak: ['Phatak band', ['The gate was closed. So were Raju\'s eyes.', 'Even the train driver shook his head.']],
   lake: ['Swimming class', ['Only Chotu can swim.', 'The scooter is now a boat. A bad boat.']],
 };
 function finish() {
@@ -839,12 +905,17 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && G.m
 /* ---------- Loop ---------- */
 const el = { bar: $('bar').firstElementChild };
 function put1(id, v) { if (el[id] !== v) { el[id] = v; $(id).textContent = v; } }
+function news() { // the one line in the middle of the screen: police first, then the gate in front of you, then the race
+  const c = G.cop; if (c) return ['', c.run ? `Get away! ${Math.ceil(c.t)}` : `Police! Brake and stop: ${Math.ceil(c.t)}`]; const f = unwarp(G.x, G.z), j = clamp(Math.round((f[1] + HALF) / P), 0, N), d = Math.abs(f[0] - RAIL.x);
+  if (rail.shut[j] && Math.abs(f[1] - line(j)) < 7 && d > 3 && d < 28 && (RAIL.x - f[0]) * Math.sin(G.h) > 0) return ['gate', `Train! Gate opens in ${Math.ceil(rail.opens(j))}`];
+  const r = G.rival; if (r && !r.off && carrying()) { const m = Math.round(Math.abs(r.lead) / 5) * 5, n = r.who.name.split(' ')[1]; return ['race', G.parked ? `First to the door: ₹${RACES.prize}` : m < 5 ? `${n} is next to you` : `${n} is ${m} m ${r.lead > 0 ? 'behind' : 'ahead'}`]; }
+}
 let stood = 0; const touchy = matchMedia('(pointer: coarse)').matches;
 function hudDraw() {
   const wait = G.mode == 'ride' && Math.abs(G.v) < .3 && !input.gas && !input.brake && !G.busy && !(G.hold > 0) && G.job && G.job.phase != 'done'; $('gas').classList.toggle('nudge', wait); // standing still: show how to set off
-  if (!wait) stood = G.clock; else if (G.clock - stood > 3) { stood = G.clock - .5; say(touchy ? 'Push the stick up' : 'Up arrow to go'); }
+  if (!wait || news()?.[0] == 'gate') stood = G.clock; else if (G.clock - stood > 3) { stood = G.clock - .5; say(touchy ? 'Push the stick up' : 'Up arrow to go'); }
   put1('cash', run ? `${run.score + (carrying() ? G.job.bonus : 0)} points` : '₹' + save.cash); const kmh = Math.round(Math.abs(G.v) * 3.6); put1('kmh', kmh); $('kmh').classList.toggle('fast', law() && G.v > T.limit); const f = save.fuel.toFixed(2); if (el.f !== f) { el.f = f; $('fuel').style.setProperty('--f', f); $('fuel').classList.toggle('low', f <= .25); }
-  const c = G.cop, act = action(); $('do').hidden = !act; if (act) put1('do', act[0]); const w = G.shout; if (el.w !== w) { el.w = w; $('shout').className = w ? 'on ' + (w.side < 0 ? 'l' : w.side > 0 ? 'r' : '') : ''; if (w) { $('sword').textContent = w.word; $('sgo').textContent = w.side < 0 ? '← ' + w.go : w.side > 0 ? w.go + ' →' : w.go; } } $('cop').hidden = !c; if (c) put1('cop', c.run ? `Get away! ${Math.ceil(c.t)}` : `Police! Brake and stop: ${Math.ceil(c.t)}`);
+  const c = G.cop, act = action(); $('do').hidden = !act; if (act) put1('do', act[0]); const w = G.shout; if (el.w !== w) { el.w = w; $('shout').className = w ? 'on ' + (w.side < 0 ? 'l' : w.side > 0 ? 'r' : '') : ''; if (w) { $('sword').textContent = w.word; $('sgo').textContent = w.side < 0 ? '← ' + w.go : w.side > 0 ? w.go + ' →' : w.go; } } const line1 = news(); $('cop').hidden = !line1; if (line1) { put1('cop', line1[1]); $('cop').className = line1[0]; }
   const j = G.job, g = goal(); if (g && G.way) put1('dist', Math.max(0, Math.round(G.way.length / 5) * 5) + ' m'); if (G.test) { const t = Math.max(0, Math.ceil(G.test.t)); put1('time', t + ' s'); $('time').classList.toggle('low', t <= 10); const w = `Gate ${G.test.i + 1} of ${G.test.gates.length}`; if ($('what').textContent != w) showCard(); return; } if (!j) return;
   if (carrying()) { const t = Math.max(0, Math.ceil(j.t)); put1('time', t ? t + ' s' : 'Late'); $('time').classList.toggle('low', t <= 10); put1('cond', (G.grip > 0 ? 'Bunty has it, ' : G.chai > 0 ? `chai ${Math.ceil(G.chai)} s, ` : '') + Math.round(j.cond * 100) + '%'); el.bar.style.left = 50 + clamp(G.tilt / T.fall, -1, 1) * 47 + '%'; }
 }
@@ -884,7 +955,7 @@ function takeThumbs() { // little pictures of the food for the cards and the map
   renderer.setPixelRatio(r); size();
 }
 // Handle for automated tests and for Claude Code: EK.G is the live state, EK.step() advances 1/60 s.
-const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, daily, startRun, backToWork, SPECIALS, get run() { return run; }, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
+const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, daily, startRun, backToWork, SPECIALS, RACES, rail, onTrack, get run() { return run; }, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
   callFolk(); sky.lamps(city.LAMPS); birds = makeBirds(scene, ...city.airways()); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });

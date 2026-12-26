@@ -8,10 +8,10 @@ import { ITEMS } from './orders.js';
 const TAU = Math.PI * 2;
 const ring = (n, f) => { for (let i = 0; i < n; i++) f(Math.cos(i / n * TAU), Math.sin(i / n * TAU), i / n * TAU, i); };
 export const DRAW = {
-  biryani(b) { // clay handi, dough seal, red cloth on the lid, marigolds
+  biryani(b, big) { // clay handi, dough seal, red cloth on the lid, marigolds
     const clay = '#b9602c', dark = '#96481f';
     b.lathe(clay, [[0, 0], [.13, 0], [.22, .04], [.285, .12], [.3, .19], [.27, .265, dark], [.215, .3], [.205, .32], [.235, .345], [.235, .36], [0, .36]], 24);
-    for (const y of [.13, .22]) ring(20, (x, z, a, i) => b.put('bead', i % 2 ? '#fff0cf' : '#ffc21c', x * (y < .2 ? .291 : .296), y, z * (y < .2 ? .291 : .296), .03, .03, .03));
+    for (const y of [.13, .22]) ring(20, (x, z, a, i) => b.put(big ? 'gem' : 'bead', i % 2 ? '#fff0cf' : '#ffc21c', x * (y < .2 ? .291 : .296), y, z * (y < .2 ? .291 : .296), .03, .03, .03));
     b.lathe('#f0d9a4', [[.215, .335], [.25, .35], [.245, .375], [.2, .385]], 24);
     b.lathe('#d3202f', [[.262, .345], [.255, .375], [.2, .41], [.12, .44], [.05, .455], [.035, .47], [.06, .5], [.03, .515], [0, .515]], 32, 0, 0, 0, .05, 8);
     b.lathe('#ffc21c', [[.05, .462], [.058, .47], [.05, .478]], 14);
@@ -41,11 +41,11 @@ export const DRAW = {
     for (const s of [-1, 1]) { b.box(lo, s * .195, .37, 0, .016, .74, .045).box(hi, s * .2, .12, 0, .022, .05, .06); b.box(lo, s * .1, .765, 0, .2, .016, .04, 0, 0, -s * .3); }
     b.box('#7a1f6b', 0, .79, 0, .13, .035, .05);
   },
-  eggs(b) { // five trays, eggs all the way up
+  eggs(b, big) { // five trays, eggs all the way up
     for (let i = 0; i < 5; i++) {
       const y = i * .078, c = i % 2 ? '#8f86a8' : '#a49bbb', top = i == 4;
       b.box(c, 0, y + .022, 0, .54, .044, .54); for (const s of [-1, 1]) b.box(c, s * .262, y + .045, 0, .02, .03, .54).box(c, 0, y + .045, s * .262, .54, .03, .02);
-      for (let u = 0; u < 5; u++) for (let v = 0; v < 5; v++) if (top || u % 4 == 0 || v % 4 == 0) b.put('bead', (u * 3 + v * 5 + i) % 4 ? '#fff3e0' : '#e9c4a0', (u - 2) * .098, y + .072 + (top ? .008 : 0), (v - 2) * .098, .08, top ? .11 : .075, .08);
+      for (let u = 0; u < 5; u++) for (let v = 0; v < 5; v++) if (top || u % 4 == 0 || v % 4 == 0) b.put(big && !top ? 'gem' : 'bead', (u * 3 + v * 5 + i) % 4 ? '#fff3e0' : '#e9c4a0', (u - 2) * .098, y + .072 + (top ? .008 : 0), (v - 2) * .098, .08, top ? .11 : .075, .08);
     }
     for (const s of [-1, 1]) b.box('#e8257a', s * .13, .2, .273, .022, .4, .008).box('#e8257a', s * .13, .2, -.273, .022, .4, .008);
   },
@@ -139,11 +139,17 @@ export function onlooker(b, R, x, z, colors = ['#e8257a', '#ff8a1c', '#fff6dc', 
 }
 
 /* ---------- Vehicles, animals and things on the road ---------- */
+function motorbike(c, c2, who) { // body and stripe colours, then the rider as in rider()
+  const g = new THREE.Group(), b = new Build(), d = '#22202b'; for (const z of [-.8, .75]) b.put('disc', d, 0, .34, z, .68, .16, .68, 0, 0, Math.PI / 2).put('disc', '#c9c9c9', 0, .34, z, .36, .18, .36, 0, 0, Math.PI / 2);
+  b.box(c, 0, .72, -.05, .34, .4, 1.1).box(c2, 0, .72, -.05, .36, .12, 1.12).box(d, 0, .96, .35, .32, .1, .8).box(c, 0, 1, -.72, .5, .5, .1, -.25).box(d, 0, 1.2, -.62, .74, .06, .06).put('gem', '#fff3b8', 0, .98, -.8, .26, .26, .18);
+  const [shirt, trousers, hair, opt] = who, m = rider(shirt, trousers, hair, { ...opt, arms: 1.3 }); m.position.set(0, 1.28, .2); g.add(m); g.who = m; g.b = b; return g;
+}
 export function policeBike() { // rides after you when you do not stop. Two lamps on top take turns, see place() in game.js
-  const g = new THREE.Group(), b = new Build(), d = '#22202b', w = '#f7f7f2'; for (const z of [-.8, .75]) b.put('disc', d, 0, .34, z, .68, .16, .68, 0, 0, Math.PI / 2).put('disc', '#c9c9c9', 0, .34, z, .36, .18, .36, 0, 0, Math.PI / 2);
-  b.box(w, 0, .72, -.05, .34, .4, 1.1).box('#2d56b3', 0, .72, -.05, .36, .12, 1.12).box(d, 0, .96, .35, .32, .1, .8).box(w, 0, 1, -.72, .5, .5, .1, -.25).box(d, 0, 1.2, -.62, .74, .06, .06).box(w, -.3, .62, .72, .2, .36, .5).box(w, .3, .62, .72, .2, .36, .5).put('ball', '#fff3b8', 0, .98, -.8, .22, .22, .14); g.add(b.mesh());
-  const m = rider('#c9a25a', '#a07c3c', '#1f1722', { mo: true, helmet: '#fff', arms: 1.3 }); m.position.set(0, 1.28, .2); g.add(m);
+  const g = motorbike('#f7f7f2', '#2d56b3', ['#c9a25a', '#a07c3c', '#1f1722', { mo: true, helmet: '#fff' }]); for (const s of [-1, 1]) g.b.box('#f7f7f2', s * .3, .62, .72, .2, .36, .5); g.add(g.b.mesh());
   g.lamps = ['#ff2a2a', '#2a6bff'].map((c, i) => { const l = new Build().box('#ffffff', 0, 0, 0, .16, .16, .16).mesh(false, new THREE.MeshBasicMaterial({ color: c })); l.position.set(i ? .22 : -.22, 1.12, .98); g.add(l); return l; }); return g;
+}
+export function rivalBike(r) { // a delivery rider with a box, see RIVALS in orders.js
+  const g = motorbike(r.bike, '#fff6dc', r.look); g.b.box(r.box, 0, 1.36, .92, .66, .62, .58).box('#2b1230', 0, 1.69, .92, .7, .06, .62).box('#2b1230', .05, 1.45, 1.22, .1, .26, .02, 0, 0, -.5).box('#2b1230', -.05, 1.27, 1.22, .1, .26, .02, 0, 0, -.5); g.add(g.b.mesh()); return g;
 }
 export function flagGate() { const b = new Build(); for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) b.put('cyl', i % 2 ? '#fff6dc' : '#e8251a', s * 2.3, .3 + i * .6, 0, .16, .6, .16); b.box('#ffc21c', s * 2.3 - s * .5, 2.6, 0, .9, .55, .05); } return b.mesh(); }
 function rampMesh() { // a wooden jump, painted like a warning board. Works from both sides

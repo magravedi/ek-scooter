@@ -11,6 +11,7 @@ export const P = 58, N = 5;                 // metres from street to street, blo
 export const ROAD = 5.4, FACE = 7.4;        // from the middle of a street to its edge, and to the shop fronts
 export const HALF = P * N / 2, IN = P / 2 - FACE, EDGE = HALF + 6.15;
 const DEEP = 6;
+export const RAIL = { c: 1, x: 1.5 * P - HALF, gap: 3.9, gate: 5.2, end: HALF + FACE + 32 }; // the railway through the second column of blocks: how wide the cut between the houses is, where the gates stand, where the tunnels begin (all half widths, flat map)
 export const MAP = [ // rows from north to south
   ['homes', 'homes', 'lake', 'lake', 'homes'],
   ['homes', 'market', 'market', 'market', 'market'],
@@ -204,7 +205,7 @@ function building(K, R, w, style, corner) {
     for (const s of [-1, 1]) if (R() < .6) d.put('cyl', '#b9602c', x + s * 1.25, .24, .45, .42, .46, .42).put('ball', '#4d9e3f', x + s * 1.25, .66, .45, .6, .6, .6);
   }
   for (let f = 1; f < floors; f++) { const y = 3.3 * f + 1.8; windows(K, R, w, y, trim); if (R() < .5) balcony(K, w, y, trim); else if (R() < .4) d.slab('#e9ecec', w * .16, y - .5, .3, .8, .55, .5).slab('#8e9aa4', w * .16, y - .5, .54, .5, .4, .04); }
-  if (corner) flank(K, R, w, h, corner);
+  if (corner) for (const q of corner == 2 ? [-1, 1] : [corner]) flank(K, R, w, h, q);
   roofStuff(K, R, w, h);
 }
 function placeFront(K, R, w, place) { // shops you collect from and gates you deliver to
@@ -271,11 +272,11 @@ function rope(d, color, a, b, sag, n = 4) { // a thin hanging line, seen from bo
 }
 function alongStreet(K, R, i, j, way) {
   if (!hasRoad(i, j, way)) return; const up = way == 2, go = t => K.at(up ? line(i) : line(i) + t, 0, up ? line(j) + t : line(j), up ? 0 : Math.PI / 2), { b, d } = K, grey = '#6b6470';
-  const spots = [10, 29, 48], on = up ? j + 1 < N && hasRoad(i, j + 1, 2) : i + 1 < N;
+  const cut = !up && i == RAIL.c, spots = cut ? [10, 21, 48] : [10, 29, 48], on = up ? j + 1 < N && hasRoad(i, j + 1, 2) : i + 1 < N;
   spots.forEach((t, n) => {
     go(t); d.box(grey, POLE, 3.7, 0, .16, 7.4, .16).box(grey, POLE, 7, 0, 1.2, .1, .1).box(grey, 5.8, 6.3, 0, 2.3, .08, .08).box(grey, 4.75, 6.27, 0, .75, .1, .32).box(BULB, 4.75, 6.19, 0, .64, .08, .24); K.glow(4.75, 6.12, 0, '#ffb45c', 15);
     if (R() < .35) d.box('#8e9aa4', POLE - .1, 5.5, .3, .5, .75, .45); posts.push([up ? line(i) + POLE : line(i) + t, up ? line(j) + t : line(j) - POLE, .12, 1]);
-    const next = n < 2 ? 19 : on ? 20 : 0; if (next) for (const o of [-.5, 0, .5]) rope(d, '#3a3440', [POLE + o, 7.05, 0], [POLE + o, 7.05, next], .35 + R() * .7);
+    const next = n < 2 ? spots[n + 1] - t : on ? 20 : 0; if (next) for (const o of [-.5, 0, .5]) rope(d, '#3a3440', [POLE + o, 7.05, 0], [POLE + o, 7.05, next], .35 + R() * .7);
     if (R() < .6) rope(d, '#3a3440', [POLE, 6.9, 0], [-7.3, 5 + R() * 1.6, (R() - .5) * 7], .5 + R() * .6);
   });
   const cell = up ? [[i - 1, j], [i, j]] : [[i, j - 1], [i, j]], kinds = cell.map(([c, r]) => MAP[r]?.[c]); if (kinds.some(k => !k || OPEN[k])) return;
@@ -302,11 +303,32 @@ function builtCell(K, R, c, r, style) {
     const [ox, oz, ry] = SIDE[side], up = !!ox, lim = up ? IN - DEEP : IN;
     const mine = [...Object.entries(SHOPS).map(([key, s]) => ({ ...s, key, w: 10 })), ...Object.values(PLACES), ...CUSTOMERS.filter(q => q.gate).map(q => ({ ...q, w: q.gate[1] }))].filter(q => q.cell[0] == c && q.cell[1] == r && q.side == side).map(q => ({ ...q, t: along(side, q.f, q.w) })).sort((a, b) => a.t - b.t);
     // t runs east or south, so turn it into the building's own left-to-right
+    const rail = c == RAIL.c && !up; if (rail) mine.push({ t: 0, w: 2 * RAIL.gap, rail }), mine.sort((a, b) => a.t - b.t);
     const put = (t, w, f) => { K.at(up ? mx + ox * IN : mx + t, 0, up ? mz + t : mz + oz * IN, ry); f(w); if (R() < .4) onlooker(K.d, R, (R() - .5) * w * .7, .85); };
-    const fill = (a, z) => { const n = Math.round((z - a) / 8.4); if (z - a < 1) return; const k = Math.max(1, n), w = (z - a) / k; for (let i = 0; i < k; i++) { const t = a + (i + .5) * w, end = !up && (t - w / 2 < -IN + .1 ? -1 : t + w / 2 > IN - .1 ? 1 : 0); put(t, w, () => building(K, R, w, style, end && end * (side == 'n' ? -1 : 1))); } };
-    let from = -lim; for (const q of mine) { fill(from, q.t - q.w / 2); put(q.t, q.w, w => placeFront(K, R, w, q)); from = q.t + q.w / 2; } fill(from, lim);
+    const fill = (a, z) => { const n = Math.round((z - a) / 8.4); if (z - a < 1) return; const k = Math.max(1, n), w = (z - a) / k; for (let i = 0; i < k; i++) { const t = a + (i + .5) * w, edge = q => Math.abs(q) > IN - .1 || (rail && Math.abs(q) < RAIL.gap + .1), end = up ? 0 : edge(t - w / 2) && edge(t + w / 2) ? 2 : edge(t - w / 2) ? -1 : edge(t + w / 2) ? 1 : 0; put(t, w, () => building(K, R, w, style, end == 2 ? 2 : end && end * (side == 'n' ? -1 : 1))); } };
+    let from = -lim; for (const q of mine) { fill(from, q.t - q.w / 2); if (!q.rail) put(q.t, q.w, w => placeFront(K, R, w, q)); from = q.t + q.w / 2; } fill(from, lim);
   }
-  K.at(mx, 0, mz); for (let i = 0; i < 2; i++) tree(K, R, (R() - .5) * 18, (R() - .5) * 18, false); // tree tops showing over the roofs
+  K.at(mx, 0, mz); if (c == RAIL.c) cutting(K, R);
+  for (let i = 0; i < 2; i++) { const x = (R() - .5) * 18; tree(K, R, c == RAIL.c ? x * .3 + (x < 0 ? -9.5 : 9.5) : x, (R() - .5) * 18, false); } // tree tops showing over the roofs
+}
+
+/* ---------- The railway through town. The train and the moving gates are in rail.js ---------- */
+function track(K, z0, z1, y = .16) { // stones, sleepers and rails along the line. Local z, the line is at x = 0
+  const { b, d } = K; b.floor('#a08d80', -2.3, 2.3, z0, z1, y, 8, '#98867a'); const n = Math.round((z1 - z0) / 1.25); for (let i = 0; i < n; i++) { const z = z0 + (i + .5) * (z1 - z0) / n; d.floor('#5a4034', -1.35, 1.35, z - .19, z + .19, y + .02, 9); }
+  for (const s of [-.82, .82]) b.box('#8e9aa4', s, y + .07, (z0 + z1) / 2, .13, .14, z1 - z0);
+}
+function blocks(K, z) { for (const x of [-3.3, -2.2, -1.5, -.5, .5, 1.5, 2.2, 3.3]) K.b.box(Math.abs(x) % 1 > .4 ? '#fff6dc' : '#e8251a', x, .28, z, .42, .5, .42); } // low stones at the street: the train passes over them, a scooter does not
+function cutting(K, R) { // the gap behind the houses: track, and a painted wall on both sides
+  track(K, -ROADIN + .2, ROADIN - .2); const c = pick(R, ['#e8785a', '#59c1b8', '#f2b84f', '#8fb8e8']); for (const s of [-1, 1]) { K.b.box(c, s * (RAIL.gap + .1), 1.3, 0, .24, 2.6, 2 * (IN - DEEP)).box('#fff6dc', s * (RAIL.gap + .1), 2.66, 0, .4, .14, 2 * (IN - DEEP)); blocks(K, s * (IN - .5)); }
+}
+function hill(K, z) { // the train comes out of a tunnel here, z is the mouth
+  const { b } = K; b.put('dome', '#7fae55', 0, -1.2, z - 13, 46, 24, 27).put('dome', '#6f9f4c', 17, -1.2, z - 17, 34, 17, 26).put('dome', '#8cb960', -18, -1.2, z - 18, 30, 14, 26);
+  b.box('#c9b48f', 0, 2.9, z - .9, 7.4, 6.2, 2.4).box('#8f2f4f', 0, 6.1, z - .8, 8, .4, 2.8).box('#17121c', 0, 2.1, z + .32, 4.4, 4.2, .06); for (let i = 0; i < 7; i++) { const q = i / 6 * Math.PI; b.box(i % 2 ? '#fff6dc' : '#e8785a', Math.cos(q) * 2.45, 2.7 + Math.sin(q) * 2.1, z + .36, .8, .8, .12, 0, 0, q); }
+}
+function crossingSigns(K, j) { // what stands still at a crossing: posts, a cabin, the crossed boards
+  for (const s of [-1, 1]) {
+    K.at(RAIL.x + s * RAIL.gate, 0, line(j) - s * 6.3); const { b } = K; b.box('#4a4456', 0, .55, 0, .42, 1.1, .42).box('#fff6dc', .3 * s, 1.5, 0, .12, 3, .12).box('#22202b', 0, 2.75, 0, .9, .5, .14); for (const q of [-1, 1]) b.box(q > 0 ? '#e8251a' : '#fff6dc', .3 * s, 3.35, q * .02, 1.5, .24, .06, 0, 0, q * .6); posts.push([RAIL.x + s * RAIL.gate, line(j) - s * 6.3, .3]);
+  }
 }
 
 /* ---------- Open places ---------- */
@@ -405,21 +427,22 @@ function outside(K, R, k, side) { // k: segment number along the edge
   const [ox, oz, ry] = SIDE[side], up = !!ox, t = (k + .5) * P - HALF, e = HALF + FACE, b = K.b, d = K.d;
   K.at(up ? ox * e : t, 0, up ? t : oz * e, ry + Math.PI); // +z looks back at the street
   const half = P / 2 + .01;
+  const cut = !up && k == RAIL.c, wide = P / 2 - RAIL.gap - .6; if (cut) { track(K, -31.6, 1.8); blocks(K, -.35); hill(K, -32); }
   if (side == 's') { // railway
-    b.floor('#c9a676', -half, half, -34, 0, .01, 8, '#c39f6e').box('#8b7a70', 0, .1, -9.5, P, .24, 4).box('#fff6dc', 0, .55, -.35, P, 1.1, .2);
+    b.floor('#c9a676', -half, half, -34, 0, .01, 8, '#c39f6e').box('#8b7a70', 0, .02, -9.5, P, .24, 4); if (cut) for (const s of [-1, 1]) b.box('#fff6dc', s * (P - wide) / 2, .55, -.35, wide, 1.1, .2); else b.box('#fff6dc', 0, .55, -.35, P, 1.1, .2);
     for (let i = 0; i < 26; i++) d.box('#5a4034', (i - 12.5) * P / 26, .26, -9.5, .4, .14, 2.9); for (const z of [-8.75, -10.25]) b.box('#8e9aa4', 0, .4, z, P, .16, .12);
     if (k == 2) { // station
       b.box('#e8785a', 0, 2.6, -3.4, 30, 5.2, 4.6).box('#fff6dc', 0, 5.3, -3.4, 31, .4, 5.4).box('#e8785a', 0, 6.4, -3.4, 8, 2.4, 4).put('cone', '#8f2f4f', 0, 8.6, -3.4, 10, 2.2, 5.4); K.sign(signNo('Railway Station'), 0, 4.1, -.85, 13, 1.5); b.box('#2b1230', 0, 4.1, -1.02, 13.4, 1.8, .2);
       for (let i = 0; i < 9; i++) if (Math.abs(i - 4) > 0) d.slab('#fff6dc', (i - 4) * 3.3, 1.6, -1.06, 2, 2.8, .1).slab(WINDOW, (i - 4) * 3.3, 1.5, -1, 1.6, 2.5, .1); d.slab('#3a2233', 0, 1.45, -1.05, 2.8, 2.9, .12); b.put('disc', '#fff', 0, 6.7, -1.34, 1.6, .12, 1.6, Math.PI / 2);
     }
-    if (k > 0 && k < 4) for (let i = 0; i < 3; i++) { const x = (i - 1) * 19.3; b.box(k == 1 && !i ? '#d8342a' : '#2d56b3', x, 2.3, -9.5, 18.6, 3, 2.9).box('#e9e2d2', x, 3.9, -9.5, 18.4, .4, 2.7).box('#ffc21c', x, 1.5, -8.02, 18.6, .24, .06).box('#22202b', x, .7, -9.5, 15, .5, 2); for (let w = 0; w < 8; w++) d.box('#22303c', x + (w - 3.5) * 2.15, 2.75, -8.03, 1.4, .95, .05); }
-    for (let i = 0; i < 5; i++) tree(K, R, (i - 2) * 12 + R() * 5, -16 - R() * 8, false);
+    if (k > 1 && k < 4) for (let i = 0; i < 3; i++) { const x = (i - 1) * 19.3; b.box(k == 2 && !i ? '#d8342a' : '#2d56b3', x, 2.3, -9.5, 18.6, 3, 2.9).box('#e9e2d2', x, 3.9, -9.5, 18.4, .4, 2.7).box('#ffc21c', x, 1.5, -8.02, 18.6, .24, .06).box('#22202b', x, .7, -9.5, 15, .5, 2); for (let w = 0; w < 8; w++) d.box('#22303c', x + (w - 3.5) * 2.15, 2.75, -8.03, 1.4, .95, .05); }
+    for (let i = 0; i < 5; i++) { const x = (i - 2) * 12 + R() * 5, z = -16 - R() * 8; if (!cut || Math.abs(x) > 6) tree(K, R, x, z, false); }
     return;
   }
   const field = side == 'n' ? '#8cc063' : side == 'e' ? '#d9b45f' : '#a8c765'; b.floor(field, -half, half, -46, 0, .01, 8, side == 'e' ? '#d1aa54' : '#9bbd5b');
-  for (let i = 0; i < 7; i++) { const x = (i - 3) * P / 7; b.box(pick(R, ['#f0d3a4', '#ffb999', '#bfe0d8', '#fbe0a0']), x, .7, -.3, P / 7 - .2, 1.4, .26).box('#fff6dc', x, 1.44, -.3, P / 7, .14, .4); if (R() < .5) d.slab(pick(R, BRIGHT), x, .8, -.16, 4.4, .7, .03); }
-  for (let i = 0; i < 7; i++) tree(K, R, (i - 3) * 8.2 + R() * 4, -3.4 - R() * 9, false, .9 + R() * .4);
-  for (let i = 0; i < 2; i++) if (R() < .75) { const x = (i - .5) * 30 + R() * 6, c = pick(R, WALLS.homes); b.box(c, x, 1.9, -17, 7, 3.8, 6).put('cone', '#c8603a', x, 4.8, -17, 11, 2.4, 9.5); d.slab('#8a4a2a', x, 1.1, -13.98, 1.2, 2.2, .1); }
+  for (let i = 0; i < 7; i++) { const x = (i - 3) * P / 7; if (cut && i == 3) continue; b.box(pick(R, ['#f0d3a4', '#ffb999', '#bfe0d8', '#fbe0a0']), x, .7, -.3, P / 7 - .2, 1.4, .26).box('#fff6dc', x, 1.44, -.3, P / 7, .14, .4); if (R() < .5) d.slab(pick(R, BRIGHT), x, .8, -.16, 4.4, .7, .03); }
+  for (let i = 0; i < 7; i++) { const x = (i - 3) * 8.2 + R() * 4, z = -3.4 - R() * 9, q = .9 + R() * .4; if (!cut || Math.abs(x) > 6) tree(K, R, x, z, false, q); }
+  for (let i = 0; i < 2; i++) if (R() < .75 && !cut) { const x = (i - .5) * 30 + R() * 6, c = pick(R, WALLS.homes); b.box(c, x, 1.9, -17, 7, 3.8, 6).put('cone', '#c8603a', x, 4.8, -17, 11, 2.4, 9.5); d.slab('#8a4a2a', x, 1.1, -13.98, 1.2, 2.2, .1); }
   if (k == 2) { b.box('#8a5a2c', -7, 2, -1.2, .3, 4, .3).box('#8a5a2c', 7, 2, -1.2, .3, 4, .3).box(pick(R, ['#e8257a', '#00837f']), 0, 5.2, -1.2, 16, 3.6, .2); K.art(side == 'n' ? 'ad0' : side == 'e' ? 'ad1' : 'ad2', 0, 5.2, -1.08, 13.6, 3.4); }
 }
 
@@ -447,6 +470,7 @@ function ground() {
     for (let a = 11; a < P - 12; a += 7) strip(a, 3.4, 0, .18);
     if (i > 0 && j > 0 && i < N && j < N) for (const a of [6.6, P - 8.8]) for (let o = -4.4; o <= 4.5; o += 1.1) strip(a, 2.2, o, .55); // zebra crossings
   }
+  for (let j = 0; j <= N; j++) { const x = RAIL.x, z = line(j); b.floor('#a39a94', x - 2.4, x + 2.4, z - FACE - .2, z + FACE + .2, .034, 5); for (const s of [-.82, .82]) b.floor('#5f666e', x + s - .1, x + s + .1, z - FACE - .2, z + FACE + .2, .05, 5); for (const s of [-1, 1]) b.floor('#fff6dc', x + s * 7 - .2, x + s * 7 + .2, s > 0 ? z + .3 : z - ROAD + .3, s > 0 ? z + ROAD - .3 : z - .3, .02, 6); }
   for (let i = 0; i < 90; i++) { const up = R() < .5, l = line(R() * (N + 1) | 0) + (R() - .5) * 8, t = (R() - .5) * 2 * HALF, x = up ? l : t, z = up ? t : l; if (onRoad(x, z)) b.put('disc', R() < .5 ? '#7c6f74' : '#94868a', x, .006, z, 1 + R() * 2, .01, 1 + R() * 2.4); }
   const tiles = new Map(), size = 2 * (E + FACE) / 4; // cut into 4 by 4 pieces, so the road behind the camera is not drawn
   for (let i = 0; i < b.p.length; i += 9) { const k = [0, 2].map(q => Math.max(0, Math.min(3, Math.floor((b.p[i + q] + b.p[i + q + 3] + b.p[i + q + 6]) / 3 / size + 2)))).join(); if (!tiles.has(k)) tiles.set(k, new Build()); const t = tiles.get(k); for (let q = i; q < i + 9; q++) { t.p.push(b.p[q]); t.c.push(b.c[q]); } }
@@ -457,7 +481,7 @@ export const airways = () => { const at = (x, y, z) => { const w = warp(x, z); r
 export function* build() {
   const total = N * N + 4 * N + 1; let n = 0;
   ground(); yield ++n / total;
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const K = new Block(), R = rng(r * 131 + c * 17 + 5), kind = MAP[r][c]; cells[kind] ? cells[kind](K, R, c, r) : builtCell(K, R, c, r, kind); const Q = rng(r * 57 + c * 311 + 3); alongStreet(K, Q, c, r, 1); alongStreet(K, Q, c, r, 2); if (c == N - 1) alongStreet(K, Q, N, r, 2); if (r == N - 1) alongStreet(K, Q, c, N, 1); finishBlock(K, ...cellMid(c, r)); yield ++n / total; }
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const K = new Block(), R = rng(r * 131 + c * 17 + 5), kind = MAP[r][c]; cells[kind] ? cells[kind](K, R, c, r) : builtCell(K, R, c, r, kind); const Q = rng(r * 57 + c * 311 + 3); if (c == RAIL.c) { crossingSigns(K, r); if (r == N - 1) crossingSigns(K, N); } alongStreet(K, Q, c, r, 1); alongStreet(K, Q, c, r, 2); if (c == N - 1) alongStreet(K, Q, N, r, 2); if (r == N - 1) alongStreet(K, Q, c, N, 1); finishBlock(K, ...cellMid(c, r)); yield ++n / total; }
   for (const side of 'nsew') for (let k = 0; k < N; k++) { const K = new Block(), [ox, oz] = SIDE[side], t = (k + .5) * P - HALF, R = rng(k * 7 + side.charCodeAt(0)); outside(K, R, k, side); finishBlock(K, ox ? ox * (HALF + 20) : t, ox ? t : oz * (HALF + 20)); yield ++n / total; }
 }
 export function cull(x, z) { for (const p of parts) { const d = Math.hypot(p.x - x, p.z - z); p.g.visible = d < 195; if (p.detail) p.detail.visible = d < 84; if (p.g.visible) for (const m of p.g.children) m.renderOrder = 1 + (d / 15 | 0); } } // near blocks are drawn first, so what they hide costs nothing }
@@ -472,6 +496,7 @@ export function mapPicture() {
   area('#fffaf0', -HALF - ROAD, HALF + ROAD, -HALF - ROAD, HALF + ROAD);
   const tint = { homes: '#f3c9a5', market: '#f6b08a', new: '#d9cfe0', garden: '#86c25a', maidan: '#e2bb82', temple: '#ffcf8a', tent: '#f3a3b8', lake: '#8cc063' };
   MAP.forEach((row, r) => row.forEach((kind, c) => { const [x, z] = cellMid(c, r), q = ROADIN; area(tint[kind], x - q, x + q + (kind == 'lake' && c == 2 ? 2 * ROAD + 1 : 0), z - q, z + q); }));
+  area('#6b5a58', RAIL.x - 1.6, RAIL.x + 1.6, -HALF - 34, HALF + 34); for (let z = -HALF - 32; z < HALF + 34; z += 6) area('#fffaf0', RAIL.x - 1, RAIL.x + 1, z, z + 3);
   g.fillStyle = '#4bb3d8'; g.beginPath(); for (let i = 0; i < 64; i++) { const u = Math.cos(i / 64 * TAU), v = Math.sin(i / 64 * TAU); g.lineTo(...go(LAKE.x + Math.sign(u) * Math.abs(u) ** .5 * LAKE.a, LAKE.z + Math.sign(v) * Math.abs(v) ** .5 * LAKE.b)); } g.fill();
   for (const [x, z, r, pole] of posts) { if (pole) continue; g.fillStyle = r > 2 ? '#e8785a' : '#4d9e3f'; g.beginPath(); g.arc(...go(x, z), (r > 2 ? 2.6 : 2) * PIC, 0, TAU); g.fill(); }
   for (const [a, b, d, e] of rects) if (b - a < 30) area('#e8785a', a, b, d, e);

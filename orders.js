@@ -32,7 +32,7 @@ export const SHOPS = {
 // look: how the person is dressed, see rider() in things.js. gate: the building behind them, [style, width, sign].
 export const CUSTOMERS = [
   { name: 'Iyer Aunty', look: ['#c2185b', '#7a1f6b', { skirt: '#ffc21c', bun: true }], gate: ['house', 10, 'Iyer Niwas'], where: 'Lake Road', cell: [4, 0], side: 'w', f: .5, thanks: ['Good boys. Now go home and study.', 'Four of you? For this?'] },
-  { name: 'Gupta ji', look: ['#fff6dc', '#fff6dc', { mo: true }], gate: ['house', 10, 'Gupta Bhavan'], where: 'Purani Colony', cell: [1, 0], side: 's', f: .4, thanks: ['Discount milega?', 'I will tell your fathers. Good work.'] },
+  { name: 'Gupta ji', look: ['#fff6dc', '#fff6dc', { mo: true }], gate: ['house', 10, 'Gupta Bhavan'], where: 'Purani Colony', cell: [1, 0], side: 's', f: .25, thanks: ['Discount milega?', 'I will tell your fathers. Good work.'] },
   { name: 'Pandit ji', look: ['#ff8a1c', '#fff6dc', {}], where: 'the temple', cell: [0, 2], side: 'e', f: .5, thanks: ['Bhagwan bhala kare.', 'Blessings for all four. And the scooter.'] },
   { name: 'Cricket team', look: ['#3fb1cf', '#fff', { cap: '#2d56b3' }], where: 'the maidan', cell: [3, 3], side: 'n', f: .3, thanks: ['Drinks break! Drinks break!', 'Can one of you bowl?'] },
   { name: 'Hostel boys', look: ['#4aa33a', '#4a4456', { cap: '#e8257a' }], gate: ['block', 20, 'Boys Hostel'], where: 'Boys Hostel', cell: [0, 4], side: 'n', f: .6, thanks: ['We ordered this last week.', 'Bhai, pay you next month?'] },
@@ -43,7 +43,7 @@ export const CUSTOMERS = [
   { name: 'Kapoor family', look: ['#7a3fb0', '#4a4456', {}], gate: ['house', 10, 'Kapoor House'], where: 'New Colony', cell: [4, 4], side: 'w', f: .5, thanks: ['Beta, take off your shoes.', 'Put it there. No, there. No.'] },
   { name: 'Boat club', look: ['#2d56b3', '#fff6dc', { cap: '#fff' }], where: 'the lake', cell: [2, 0], side: 's', f: .35, thanks: ['Free boat ride next time!', 'It floats? Very good.'] },
   { name: 'Inspector Rathore', look: ['#c49a5a', '#a87c40', { mo: true, cap: '#8a5a2c' }], gate: ['office', 13, 'Police Thana'], where: 'the thana', cell: [4, 1], side: 'w', f: .5, thanks: ['Four on one scooter? I saw nothing.', 'Licence? Leave it. I am hungry.'] },
-  { name: 'Principal madam', look: ['#7a1f6b', '#2d56b3', { skirt: '#ffd35c', bun: true }], gate: ['block', 24, 'Sarkari School'], where: 'the school', cell: [1, 4], side: 'n', f: .5, thanks: ['You four! I remember you four.', 'Late again. But I will allow it.'] },
+  { name: 'Principal madam', look: ['#7a1f6b', '#2d56b3', { skirt: '#ffd35c', bun: true }], gate: ['block', 17, 'Sarkari School'], where: 'the school', cell: [1, 4], side: 'n', f: .82, thanks: ['You four! I remember you four.', 'Late again. But I will allow it.'] },
 ];
 
 /* ---------- Places you can stop at ---------- */
@@ -63,7 +63,7 @@ export const NAKAS = [ // police posts
   { i: 2, j: 1, d: 2, t: 20, side: 1 }, { i: 1, j: 2, d: 1, t: 40, side: -1 }, { i: 4, j: 1, d: 2, t: 45, side: 1 }, { i: 4, j: 3, d: 2, t: 30, side: -1 },
   { i: 1, j: 4, d: 1, t: 11, side: -1 }, { i: 2, j: 1, d: 1, t: 45, side: 1 }, { i: 1, j: 1, d: 2, t: 45, side: 1 }, { i: 3, j: 3, d: 1, t: 44, side: -1 },
 ];
-export const RAMPS = [{ i: 1, j: 0, d: 2, t: 30 }, { i: 3, j: 1, d: 2, t: 22 }, { i: 1, j: 3, d: 1, t: 25 }, { i: 5, j: 2, d: 2, t: 30 }, { i: 0, j: 2, d: 2, t: 30 }, { i: 3, j: 4, d: 2, t: 30 }, { i: 2, j: 5, d: 1, t: 30 }];
+export const RAMPS = [{ i: 1, j: 0, d: 2, t: 30 }, { i: 3, j: 1, d: 2, t: 22 }, { i: 2, j: 3, d: 1, t: 33 }, { i: 5, j: 2, d: 2, t: 30 }, { i: 0, j: 2, d: 2, t: 30 }, { i: 3, j: 4, d: 2, t: 30 }, { i: 2, j: 5, d: 1, t: 30 }];
 
 /* ---------- Money ---------- */
 export const FINES = { speed: 80, papers: 100 }, FUEL_PRICE = 45, CHAI_PRICE = 10, TEST_PRICE = 50; // rupees, petrol is for a full tank
@@ -82,6 +82,14 @@ export const EXTRAS = { // only looks and sounds
 // What the friends can do, from the third order on. warn: Chotu sees trouble this many seconds ahead. hold: Bunty keeps the food still for so many seconds, once per delivery.
 // luck: how often a customer gives in to Pinky, with 1, 2 or 3 stars. more, less: what she wins or loses, as a part of the pay
 export const SKILLS = { from: 2, warn: 2.3, rest: 3, hold: 3, luck: [0, .2, .4, .7], more: .4, less: .3 };
-export const SHOUTS = { cow: 'Gaay!', goat: 'Bakri!', auto: 'Auto!', cart: 'Thela!', pothole: 'Gaddha!', breaker: 'Breaker!', naka: 'Naka!', police: 'Police!' }; // what Chotu shouts
+export const SHOUTS = { cow: 'Gaay!', goat: 'Bakri!', auto: 'Auto!', cart: 'Thela!', pothole: 'Gaddha!', breaker: 'Breaker!', naka: 'Naka!', police: 'Police!', phatak: 'Phatak!' }; // what Chotu shouts
 export const DEALS = { yes: ['Okay, okay! Take it and go.', 'You will be a lawyer one day.', 'Fine! But tell nobody.'], no: ['For that, less tip!', 'I also know haggling, beta.', 'Do I look like an ATM?'] }; // how customers answer Pinky
 export const RANKS = [[0, 'Naya Rider'], [4, 'Mohalla Star'], [10, 'Bazaar Raja'], [20, 'Sheher ka Hero'], [40, 'Scooter Legend']]; // deliveries needed
+/* Rival riders: from the fifth order on, every third normal order is a race. Whoever stands at the door first gets the prize. Losing costs nothing else.
+   pace: their speed in m/s. They ride a little faster when you lead and slower when they do. wait: seconds they need at the door */
+export const RACES = { from: 4, every: 3, prize: 60, pace: 8.6, wait: 1.6 };
+export const RIVALS = [
+  { name: 'Rocket Rinku', look: ['#ff7a14', '#2b1230', '#1f1722', { helmet: '#ffc21c', mo: true }], bike: '#e8251a', box: '#ffc21c', win: 'Too slow, uncle!', lose: 'My chain came off!' },
+  { name: 'Bijli Simran', look: ['#00a39b', '#4a4456', '#1f1722', { helmet: '#e8257a', plait: true }], bike: '#7a3fb0', box: '#e8257a', win: 'Eat my dust, boys!', lose: 'Four against one!' },
+  { name: 'Turbo Munna', look: ['#fff6dc', '#2d56b3', '#1f1722', { helmet: '#2d56b3' }], bike: '#1f8a4c', box: '#fff6dc', win: 'Tata, bye bye!', lose: 'I stopped for samosa!' },
+];
