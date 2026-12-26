@@ -119,7 +119,12 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 #start .intro p{margin:0}#start .intro .big{line-height:1.2;margin-bottom:4px}
 #epic{width:64px;height:64px;border-radius:14px;background:#ffe3a3;display:block}
 .what{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center;text-align:left;margin-bottom:10px}.what p{margin:0;line-height:1.2}#erank{font-size:14px;margin-top:3px}
-#end .card{padding:11px 13px 13px}#end .nums{margin-bottom:10px}#end .duo,#paused .duo{display:grid;grid-template-columns:1fr 1fr;gap:9px}#paused .alt{margin-top:0}#paused .go{margin-bottom:9px}#end .go{grid-column:1/-1}#end .alt{margin-top:0;font-size:16px;line-height:1.15}
+#end .card{padding:11px 13px 13px}#end .nums{margin-bottom:10px}#end .duo,#paused .duo{display:grid;grid-template-columns:1fr 1fr;gap:9px}#paused .alt{margin-top:0}#paused .go{margin-bottom:9px}#paused #daily2{margin-top:9px}#other:has(+[hidden]){grid-column:1/-1}
+@media(min-height:461px){#start .duo{display:grid;grid-template-columns:repeat(6,1fr);gap:9px}#start .alt{margin:0;grid-column:span 3;padding:0 6px;line-height:1.15}#start .go{grid-column:1/-1}#start #seemap:has(+[hidden]){grid-column:span 3}#start #daily1[hidden]+#seemap:has(+[hidden]){grid-column:1/-1}#start #daily1:not([hidden])~#garage1{grid-column:1/-1}}
+@media(max-height:460px){#result h2{display:none}#result .card{padding:8px 16px 10px}#rlist img{width:34px;height:34px}#rscore{font-size:40px}}
+#result{justify-content:flex-end;gap:10px}#result .duo{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}#result .alt{margin:0}#rday{font-weight:800;color:#8a5200;margin:0}#rtotal{font-size:19px;font-weight:700;margin:0 0 6px}#rscore{font:400 50px/1 Modak,"Baloo 2",sans-serif;color:var(--pink)}#rbest{font-weight:700;margin:0 0 10px;line-height:1.25}
+#rlist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:9px}#rlist div{display:grid;justify-items:center;background:#fff;border-radius:12px;padding:5px 3px;line-height:1.2;font-size:13.5px}#rlist img{width:44px;height:44px;border-radius:10px;background:#ffe3a3}#rlist b{color:#b86a00;font-size:16px}
+#dare{background:var(--sun);border-radius:12px;padding:6px 10px;font-weight:800;line-height:1.25}#end .go{grid-column:1/-1}#end .alt{margin-top:0;font-size:16px;line-height:1.15}
 #atlas{justify-content:center;gap:12px;background:#2b1230;padding:12px}
 #big{width:min(94vw,calc(100vh - 96px),760px);width:min(94vw,calc(100dvh - 96px),760px);aspect-ratio:1;border-radius:18px;border:4px solid var(--sun);background:#b9cf8a}
 #atlas .go{width:min(320px,94vw)}#maphelp{margin:0;color:#fff6dc;font-weight:700}
@@ -140,12 +145,13 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
   <h1>Ek Scooter, <br>Chaar Log</h1>
   <div class="card">
     <div class="intro"><canvas id="peek" role="button" tabindex="0" aria-label="See the city map"></canvas><div><p class="big">Four friends, one scooter, one whole city to feed.</p><p id="rank">Ride anywhere. 6 shops, 13 customers.</p></div></div>
+    <p id="dare" hidden></p>
     <ul>
       <li><b>Follow the arrow</b> to the shop, stop in the circle, then deliver.</li>
       <li><b>Stick up</b> to ride, down to brake, sideways to steer. Or use the arrow keys.</li>
       <li><b>Food tipping left?</b> Steer left to catch it.</li>
     </ul>
-    <div class="duo"><button class="go" id="play" disabled>Building the city</button><button class="alt" id="seemap" disabled>See the city map</button><button class="alt" id="garage1" hidden>Garage</button></div>
+    <div class="duo"><button class="go" id="play" disabled>Building the city</button><button class="alt" id="daily1" hidden>Today's challenge</button><button class="alt" id="seemap" disabled>See the city map</button><button class="alt" id="garage1" hidden>Garage</button></div>
   </div>
 </section>
 <section class="sheet" id="end" hidden>
@@ -158,7 +164,11 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 </section>
 <section class="sheet" id="paused" hidden>
   <h2>Chai break</h2>
-  <div class="card"><button class="go" id="resume">Resume</button><div class="duo"><button class="alt" id="band">Music: on</button><button class="alt" id="mute">Sound: on</button></div></div>
+  <div class="card"><button class="go" id="resume">Resume</button><div class="duo"><button class="alt" id="band">Music: on</button><button class="alt" id="mute">Sound: on</button></div><button class="alt" id="daily2" hidden>Today's challenge</button></div>
+</section>
+<section class="sheet" id="result" hidden>
+  <h2>Shabash!</h2>
+  <div class="card"><p id="rday"></p><p id="rtotal"><b id="rscore"></b> points</p><div id="rlist"></div><p id="rbest"></p><button class="go" id="share">Share my score</button><div class="duo"><button class="alt" id="rerun">Try again</button><button class="alt" id="work">Back to work</button></div></div>
 </section>
 <section class="sheet" id="talk" hidden>
   <div class="card"><p id="twho"></p><h2 id="ttitle"></h2><p id="tsay"></p><div id="tcard" hidden><b>DRIVING LICENCE</b><span>Raju</span><small>Two wheels, one passenger. Valid for life.</small></div><p id="ttext"></p><div id="topts"></div></div>
@@ -182,7 +192,7 @@ const say = t => { if (!window.EK) document.getElementById('play').textContent =
 addEventListener('error', () => say('This browser cannot open the game. Try Chrome.'));
 if (location.protocol == 'file:') say('Open with the game link, not by double-click');
 else {
-  const wait = new Promise(r => setTimeout(r, 4000)), page = fresh(location.pathname), files = ['game', 'city', 'things', 'orders', 'kit', 'friends', 'sky', 'crash', 'scooter', 'music'].map(f => fresh(f + '.js'));
+  const wait = new Promise(r => setTimeout(r, 4000)), page = fresh(location.pathname), files = ['game', 'city', 'things', 'orders', 'kit', 'friends', 'sky', 'crash', 'scooter', 'music', 'daily'].map(f => fresh(f + '.js'));
   const newer = new Date((await Promise.race([page, wait]))?.headers.get('last-modified') || 0), mine = new Date(document.lastModified);
   let again = false; try { again = newer - mine > 1500 && sessionStorage.getItem('ek-fresh') != +newer; if (again) sessionStorage.setItem('ek-fresh', +newer); } catch {}
   if (again) location.reload();

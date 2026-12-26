@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { FRIENDS, loadFriend, friend, pose, push as shove } from './friends.js';
 import { Build, clamp, lerp, ease, turnTo, rng, pick, air } from './kit.js';
 import * as city from './city.js';
-import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS, SKILLS, SHOUTS, DEALS } from './orders.js';
+import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS, SKILLS, SHOUTS, DEALS, SPECIALS, CALLS } from './orders.js';
+import * as daily from './daily.js';
 import { makeScooter } from './scooter.js';
 import { itemMesh, rider, spawn, policeBike, flagGate } from './things.js';
 import { makeMess } from './crash.js';
@@ -124,7 +125,7 @@ function fix(o) { [o.x, o.z] = warp(...o.f); o.m.position.set(o.x, 0, o.z); o.m.
     for (const t0 of [17, 29, 41]) {
       const t = t0 + (R() - .5) * 5, r = R(), side = R() < .5 ? -1 : 1, rank = R(), q = R(); if (R() < .3) continue;
       const free = (f, m) => keep.every(k => Math.hypot(k[0] - f[0], k[1] - f[1]) > m), h = f => heading(...bendDir(...f, up ? 0 : 1, up ? 1 : 0));
-      if (r < .32) { const f = spotAt(t, side * (t0 == 29 ? R() * .9 : 2.5 + R() * .8)); if (free(f, 9)) still.push(fix(put({ f, rank, tone: q < .4, h: h(f) + (q < .75 ? Math.PI / 2 : 0) + (side < 0 ? Math.PI : 0) }, 'cow'))); }
+      if (r < .32) { const f = spotAt(t, side * (t0 == 29 ? R() * .9 : 2.5 + R() * .8)); if (free(f, 9) && !still.some(o => o.k == 'cow' && Math.hypot(o.f[0] - f[0], o.f[1] - f[1]) < 10)) still.push(fix(put({ f, rank, tone: q < .4, h: h(f) + (q < .75 ? Math.PI / 2 : 0) + (side < 0 ? Math.PI : 0) }, 'cow'))); }
       else if (r < .62) { const f = spotAt(t, side * (1 + R() * 2.6)); if (free(f, 7)) still.push(fix(put({ f, rank: rank * .8, h: h(f) }, 'pothole'))); }
       else if (r < .76) { const f = spotAt(t, side * 4.5); if (free(f, 11)) still.push(fix(put({ f, rank: rank * .7, h: h(f) }, 'cart'))); }
       else if (r < .88 && !bump && t0 != 29) { const f = spotAt(t, 0); if (free(f, 8)) { bump = 1; still.push(fix(put({ f, rank: rank * .6, h: h(f), up }, 'breaker'))); } }
@@ -137,7 +138,7 @@ function callFolk() { // once the city stands
   folk.push(...cops);
 }
 const cops = [0, 1, 2].map(i => { const m = rider(i == 1 ? '#fffaf0' : '#c9a25a', '#a07c3c', '#1f1722', { stand: true, mo: i != 2, bun: i == 2, cap: i == 1 ? '#fffaf0' : '#8a3a2a', arms: .2 }); scene.add(m); return { m, k: 'cop', base: .8, hx: 999, hz: 999, x: 999, z: 999, jump: 0, h: 0 }; }); // policemen on duty. Like everybody, they jump clear
-const busy = () => clamp(save.done / 12, 0, 1), awake = o => o.rank < .45 + .55 * busy(); // the town fills up as you deliver more
+const busy = () => clamp(level() / 12, 0, 1), awake = o => o.rank < .45 + .55 * busy(); // the town fills up as you deliver more
 const SHAPE = { cow: [[0, 0, .5], [-.6, 0, .42], [.6, 0, .4], [-1.05, 0, .24]], cart: [[0, .55, .66], [0, -.55, .66]], auto: [[0, .55, .66], [0, -.6, .6]], goat: [[0, 0, .3]], naka: [[0, .7, .4], [0, 0, .4], [0, -.7, .4]] }; // solid circles: right, back, radius
 const SCOOTER = [[0, -.78, .34], [0, .1, .36], [0, .95, .36]];
 const L = 7.6, LANE = 2.7;
@@ -204,22 +205,26 @@ function meet(o) { // deepest overlap between the scooter and a thing: [push x, 
 }
 
 /* ---------- Orders ---------- */
-const FRESH = () => ({ cash: 0, done: 0, best: 0, fuel: 1, licence: false, up: {}, paint: 0, paints: [0], extras: [], worn: [], horn: 'plain', met: false, music: true });
+const FRESH = () => ({ cash: 0, done: 0, best: 0, fuel: 1, licence: false, up: {}, paint: 0, paints: [0], extras: [], worn: [], horn: 'plain', met: false, music: true, special: {}, daily: {} });
 function tidy(v) { const f = FRESH(); for (const k in f) if (v[k] == null || typeof v[k] != typeof f[k] || Array.isArray(v[k]) != Array.isArray(f[k])) v[k] = f[k]; return v; } // older saves have fewer things in them
 let save = FRESH(); try { save = tidy(JSON.parse(localStorage.getItem('ek-city') || '{}')); } catch {}
-const up = k => save.up[k] || 0, rank = () => RANKS.filter(r => save.done >= r[0]).pop()[1];
+let run = null; // today's challenge while it is being played: the same scooter and the same streets for everybody
+const level = () => run ? 12 : save.done, law = () => T.police && !run && save.done >= 2;
+const up = k => run ? 0 : save.up[k] || 0, rank = () => RANKS.filter(r => save.done >= r[0]).pop()[1];
 const steady = () => (1 - .1 * up('carrier')) * (G.chai > 0 ? .7 : 1) * (G.grip > 0 ? .35 : 1); // how much of every throw reaches the food
 const keepSave = () => { try { localStorage.setItem('ek-city', JSON.stringify(save)); } catch {} };
 let turn = save.done, lastHomes = [], lastItem = '', today = { cash: 0, done: 0 };
-const carrying = () => !!G.job && G.job.phase == 'carry';
-function newJob(kind) {
-  const item = kind || (turn < FIRST_ITEMS.length ? FIRST_ITEMS[turn] : any(Object.keys(ITEMS).filter(k => k != lastItem))), shop = city.shopSpot(item), n = save.done;
+const carrying = () => !!G.job && G.job.phase == 'carry'; const shopOf = item => ITEMS[item].shop || item;
+function newJob(kind, to) { // to: number of the customer, only for the daily challenge
+  const item = kind || (turn < FIRST_ITEMS.length ? FIRST_ITEMS[turn] : any(Object.keys(ITEMS).filter(k => k != lastItem && !ITEMS[k].to))), it = ITEMS[item], shop = city.shopSpot(shopOf(item)), n = save.done;
   const all = CUSTOMERS.map((c, i) => { const s = city.homeSpot(c); return { i, s, len: city.route(shop.flat, s.flat).length }; });
-  const lo = n < 2 ? 70 : 120, hi = n < 2 ? 190 : n < 5 ? 270 : 420, fit = all.filter(q => q.len > lo && q.len < hi && !lastHomes.includes(q.i)), c = any(fit.length ? fit : all);
+  const lo = n < 2 ? 70 : 120, hi = n < 2 ? 190 : n < 5 ? 270 : 420, fit = all.filter(q => q.len > lo && q.len < hi && !lastHomes.includes(q.i)), who = name => CUSTOMERS.findIndex(c => c.name == name), names = it.to ? [...it.via, it.to].map(who) : [], c = all[names[0] ?? to] || any(fit.length ? fit : all);
+  const stops = (names.length ? names : [c.i]).map(i => all[i]); let len = c.len; for (let i = 1; i < stops.length; i++) len += city.route(stops[i - 1].s.flat, stops[i].s.flat).length;
   lastItem = item; lastHomes = [c.i, ...lastHomes].slice(0, 4);
-  G.job = { item, shop, home: c.s, who: CUSTOMERS[c.i], len: c.len, limit: Math.ceil(c.len / T.pace + T.spare), phase: 'fetch', cond: 1, t: 0 }; G.job.t = G.job.limit; G.saved = false; G.hold = 0; G.way = G.deal = null;
+  G.job = { item, shop, stops, leg: 0, home: c.s, who: CUSTOMERS[c.i], len, limit: Math.ceil((len / T.pace + T.spare + 4 * (stops.length - 1)) * (run?.rule.limit || 1)), bonus: 0, phase: 'fetch', cond: 1, t: 0 }; G.job.t = G.job.limit; G.saved = false; G.hold = 0; G.way = G.deal = null;
   onDuty(); dress(); sfx('order'); showCard(); return G.job;
 }
+const lastLeg = j => j.leg >= j.stops.length - 1;
 const stopAt = () => G.job && (G.job.phase == 'fetch' ? G.job.shop : G.job.phase == 'carry' ? G.job.home : null); // where the order wants you
 const goal = () => G.test ? G.test.gates[G.test.i] : G.detour || stopAt(); // where the arrow points
 const tint = () => G.test ? '#ffc21c' : G.detour ? DOOR[G.detour.kind].color : G.job?.phase == 'fetch' ? '#ffc21c' : '#e8257a';
@@ -227,11 +232,47 @@ function price(j) { // what the customer pays right now
   const base = ITEMS[j.item].pay + Math.round(j.len / 5), late = j.t <= 0, tip = late ? 0 : Math.round(j.t * 2), stars = 1 + (late ? 0 : 1) + (j.cond > .6 ? 1 : 0);
   return { base: Math.round(base * (.4 + .6 * j.cond) * (late ? .5 : 1)), tip, stars, late };
 }
-function loaded() { const j = G.job; j.phase = 'carry'; j.t = j.limit; j.cond = 1; j.held = false; G.tilt = G.tv = 0; G.way = null; G.parked = true; say('Go, go, go!'); sfx('load'); showCard(); }
+function loaded() { const j = G.job; j.phase = 'carry'; j.t = j.limit; j.cond = 1; j.held = false; keepPlace(j.shop); G.tilt = G.tv = 0; G.way = null; G.parked = true; say(ITEMS[j.item].melt ? 'It melts! Go!' : 'Go, go, go!'); sfx('load'); showCard(); }
+const keepPlace = at => { const j = G.job; j.from = at; j.fromT = j.t; j.fromCond = j.cond; }; // where Try again starts
+function seen() { // somebody on the way has looked at the special order
+  const j = G.job, was = j.who, at = j.home; keepPlace(at); j.leg++; j.home = j.stops[j.leg].s; j.who = CUSTOMERS[j.stops[j.leg].i]; j.held = false; G.tilt = G.tv = G.grip = G.help = 0; G.way = null; G.parked = true; dress(); stand(person(was), at); sfx('coin'); showCard();
+  pic('npic', j.item); $('nwho').textContent = `${was.name} has seen it`; $('nstars').textContent = ''; $('nsay').textContent = `“${ITEMS[j.item].seen[j.leg - 1]}”`; $('npay').textContent = `Now take it to ${j.who.name}, ${j.who.where}.`; showNote(3600);
+}
+function askSpecial() { // the phone rings
+  const k = SPECIALS.find(k => !(k in save.special)) || SPECIALS[(save.done / CALLS.every | 0) % SPECIALS.length], it = ITEMS[k]; sfx('ring');
+  talk({ who: it.call[0], title: 'Special order!', text: `${it.call[1]} Pays ₹${it.pay} and more.`, say: it.call[2], opts: [['Take it', () => { turn++; newJob(k); say(it.name + '!', 1600); }], ['Not today', () => newJob()]] });
+}
+function nextUp() { if (run) return run.i < run.jobs.length ? nextRun() : endRun(); if (save.done >= CALLS.from && (save.done - CALLS.from) % CALLS.every == 0 && !G.cop) return askSpecial(); newJob(); }
 function delivered() {
-  const j = G.job, p = price(j), sum = p.base + p.tip; j.phase = 'done'; G.tilt = G.tv = G.grip = G.help = 0; G.parked = true;
-  const was = rank(); save.cash += sum; save.done++; save.best = Math.max(save.best, sum); today.cash += sum; today.done++; turn = Math.max(turn + 1, save.done < FIRST_ITEMS.length ? save.done : 0); keepSave();
+  if (run) return scored(); const j = G.job, p = price(j), sum = p.base + p.tip; j.phase = 'done'; G.tilt = G.tv = G.grip = G.help = 0; G.parked = true;
+  const was = rank(); save.cash += sum; save.done++; save.best = Math.max(save.best, sum); today.cash += sum; today.done++; turn = Math.max(turn + 1, save.done < FIRST_ITEMS.length ? save.done : 0); if (ITEMS[j.item].to) save.special[j.item] = Math.max(save.special[j.item] || 0, p.stars); keepSave();
   const deal = save.done > SKILLS.from; G.deal = deal ? { sum, stars: p.stars, who: j.who.name } : null; G.wait = deal ? 3.4 : 2.6; G.last = { ...p, sum, item: j.item, who: j.who.name }; sfx('win'); buzz(40); note(j, p, sum); showCard(); if (rank() != was) say(`${rank()}!`, 2400);
+}
+/* ---------- Today's challenge. Orders, rules and points are in daily.js ----------
+   No police, petrol, garage, tea or haggling, and no upgrades, so a new player and an old one can compare scores. */
+const best = () => save.daily.day == daily.today() ? save.daily.best || 0 : 0, dared = daily.dare();
+function startRun(key = daily.today()) {
+  audioOn(); hideAll(); const was = run ? run.was : day; run = null; const far = item => { const s = city.shopSpot(item); return CUSTOMERS.map((c, i) => [i, city.route(s.flat, city.homeSpot(c).flat).length]); };
+  run = { ...daily.plan(key, FIRST_ITEMS, far), i: 0, score: 0, list: [], fell: 0, was }; day = run.rule.day ?? DAY_START; nextRun();
+}
+function nextRun() { const q = run.jobs[run.i]; run.fell = 0; $('note').hidden = true; const j = newJob(q.item, q.who); j.phase = 'carry'; reset(j.shop, j); loaded(); say(run.i ? `Order ${run.i + 1} of ${run.jobs.length}!` : run.rule.name + '!', 1800); }
+function scored() {
+  const j = G.job, p = price(j), n = daily.points(j.cond, j.t, run.fell, j.bonus); j.phase = 'done'; G.tilt = G.tv = G.grip = G.help = 0; G.parked = true; run.list.push({ item: j.item, stars: p.stars, fell: run.fell, points: n }); run.score += n; run.i++; G.wait = 2.8; sfx('win'); buzz(40); showCard();
+  note(j, p, 0); $('nwho').textContent = `${n} points`; $('npay').textContent = [`Food ${Math.round(j.cond * 100)}%`, p.late ? 'late' : `${Math.ceil(j.t)} s left`, j.bonus && `${j.bonus} for stunts`, run.fell && `${run.fell} dropped`].filter(Boolean).join(', '); showNote(2700);
+}
+function endRun() {
+  const d = save.daily, key = run.key, first = d.day != key, old = first ? 0 : d.best; run.over = true; G.mode = 'talk'; G.parked = true; G.v = 0;
+  if (first) { d.streak = d.day && daily.nextDay(d.day, key) ? (d.streak || 0) + 1 : 1; d.day = key; d.best = 0; d.prize = 100 + 20 * Math.min(5, d.streak); save.cash += d.prize; } d.best = Math.max(d.best, run.score); keepSave();
+  $('rscore').textContent = run.score; $('rday').textContent = `${daily.pretty(key)}: ${run.rule.name}`; $('rlist').replaceChildren(...run.list.map(q => { const e = document.createElement('div'), i = new Image(), s = document.createElement('b'), t = document.createElement('span'); i.src = thumbs[q.item]?.src || ''; i.alt = ITEMS[q.item].name; s.textContent = '★'.repeat(q.stars) + '☆'.repeat(3 - q.stars); t.textContent = q.points + (q.fell ? `, ${q.fell} dropped` : ''); e.append(i, s, t); return e; }));
+  $('rbest').textContent = [dared && (run.score > dared ? `You beat your friend by ${run.score - dared}!` : run.score == dared ? 'Same score as your friend!' : `Your friend is ${dared - run.score} ahead.`), first ? `First try today: +₹${d.prize}.` : run.score > old ? 'New best today!' : `Your best today is ${d.best}.`, d.streak > 1 && `${d.streak} days in a row.`].filter(Boolean).join(' ');
+  $('share').textContent = 'Share my score'; $('hud').hidden = true; $('note').hidden = true; $('result').hidden = false; sfx('win'); hum();
+}
+function leaveRun() { if (!run) return; day = run.was; run = null; }
+function backToWork() { hideAll(); leaveRun(); reset(backOnRoad()); newJob(); }
+async function share() { // the phone's own share menu, or copy
+  const text = daily.shareText(run.key, run.score, run.list), url = daily.link(run.key, run.score);
+  if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (e) { if (e.name == 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); $('share').textContent = 'Copied! Paste it anywhere'; } catch { prompt('Copy this:', `${text} ${url}`); }
 }
 /* ---------- What the friends can do. Numbers are in SKILLS, see orders.js ---------- */
 function haggle() { // Pinky asks for more. Happy customers usually give in, grumpy ones pay less
@@ -287,14 +328,14 @@ function reset(at, job) { // stand the scooter up at a place { x, z, h }
 }
 function backOnRoad() { const f = unwarp(G.x, G.z), a = city.nearRoad(...f), d = a.up ? [0, 1] : [1, 0], b = bendDir(a.x, a.z, ...d), s = Math.abs(turnTo(G.h, heading(...b))) < Math.PI / 2 ? 1 : -1, l = [d[1] * s * LANE, -d[0] * s * LANE]; const w = warp(a.x + l[0], a.z + l[1]); return { x: w[0], z: w[1], h: heading(b[0] * s, b[1] * s) }; }
 const kick = p => { if (carrying()) { const it = ITEMS[G.job.item]; p *= steady(); G.tv += p * it.jolt * (Math.abs(G.tilt) > .04 ? Math.sign(G.tilt) : Math.random() < .5 ? -1 : 1); hurt(p * .09); } };
-const hurt = p => { const j = G.job; j.cond = Math.max(.05, j.cond - p * ITEMS[j.item].fragile); };
+const hurt = p => { const j = G.job; j.cond = Math.max(.05, j.cond - p * ITEMS[j.item].fragile * (run?.rule.hurt || 1)); };
 function ride(dt) {
   G.clock += dt; G.honk -= dt; const j = G.job, load = carrying(); street(dt);
   if (G.parked && (input.gas || input.brake) && !(G.hold > 0)) G.parked = false; // only the gas sets off, steering never does
-  if (load && !G.parked) { const was = j.t; j.t -= dt; if (was > 0 && j.t <= 0) { say('Late! Half pay'); sfx('creak'); } }
-  if (G.wait > 0 && (G.wait -= dt) <= 0) newJob();
+  if (load && !G.parked) { const was = j.t; j.t -= dt; j.cond = Math.max(.05, j.cond - (ITEMS[j.item].melt || 0) * dt); if (was > 0 && j.t <= 0) { say(run ? 'Late! Half points' : 'Late! Half pay'); sfx('creak'); } }
+  if (G.wait > 0 && (G.wait -= dt) <= 0) return nextUp();
   // Speed. Holding the brake stops, then goes backwards.
-  const f = unwarp(G.x, G.z), road = city.nearRoad(...f), onRoad = Math.max(Math.abs(road.x - f[0]), Math.abs(road.z - f[1])) < ROAD, dry = save.fuel <= 0, top = dry ? T.push : onRoad ? T.top + up('engine') * 1.1 : T.grass + up('tyres') * .7;
+  const f = unwarp(G.x, G.z), road = city.nearRoad(...f), onRoad = Math.max(Math.abs(road.x - f[0]), Math.abs(road.z - f[1])) < ROAD, dry = save.fuel <= 0 && !run, top = dry ? T.push : onRoad ? T.top + up('engine') * 1.1 : T.grass + up('tyres') * .7;
   if (!input.brake) G.rev = 0; else if (Math.abs(G.v) < .3) G.rev = (G.rev || 0) + dt;
   const halt = G.hold > 0 || G.busy || G.parked, easy = Math.min(T.cruise + up('engine') * .4, top), glide = G.v < 0 || (G.v < 1.2 && !input.gas) ? 0 : Math.min(G.v, easy); // glide: where it settles with no gas
   const want = halt ? 0 : input.brake ? (G.rev > .3 ? -T.back : 0) : input.gas ? Math.max(lerp(Math.min(T.slow, top), top, +input.gas), glide) : glide;
@@ -308,7 +349,7 @@ function ride(dt) {
   G.h += G.st * (T.steer + up('tyres') * .8) / Math.max(fast, T.tight) * clamp(fast / 2, 0, 1) * (G.v < 0 ? -1 : 1) * dt * grip;
   if (onRoad && !crossing && G.v > 1.5) { const d = heading(...bendDir(...f, road.up ? 0 : 1, road.up ? 1 : 0)); let off = turnTo(G.h, d); if (Math.abs(off) > Math.PI / 2) off = turnTo(G.h, d + Math.PI); if (Math.abs(off) < .6) G.h += off * T.follow * (1 - Math.min(1, Math.abs(G.st) * 1.6)) * dt * grip; }
   const side = G.v * (G.h - h0) / dt, fx = Math.sin(G.h), fz = -Math.cos(G.h);
-  G.x += fx * G.v * dt; G.z += fz * G.v * dt; G.trip += fast * dt; if (save.done > 0) burn(fast * dt);
+  G.x += fx * G.v * dt; G.z += fz * G.v * dt; G.trip += fast * dt; if (save.done > 0 && !run) burn(fast * dt);
   if (G.y > 0 || G.vy > 0) { G.y += G.vy * dt; G.vy -= 15 * dt; if (G.y <= 0) { G.y = 0; G.vy = 0; kick(.35); G.shake = .5; puff(G.x, .1, G.z, 5, .6); sfx('thud'); if (G.jump) { const m = Math.round(Math.hypot(G.x - G.jump[0], G.z - G.jump[1])); G.jump = null; if (m > 4) stunt(5 + m, `${m} m jump!`); } } }
   if (onRoad != G.road) { G.road = onRoad; if (fast > 2 && G.y <= 0) { kick(.12 + fast * .012); G.vy = .7; G.y = .01; G.shake = Math.max(G.shake, .2); } } // kerb
   // The load: it stands up by itself, turning throws it, gravity wins once it leans too far.
@@ -317,7 +358,7 @@ function ride(dt) {
     if (G.grip > 0) G.tv -= (G.tilt * 9 + G.tv * 3.5) * dt; // Bunty holds it
     G.tv += (G.tilt * (-it.steady + T.topple * a) - it.sway * steady() * side * (.6 + fast / T.rush) - T.damp * G.tv + Math.sin(G.clock * 2.3) * .05 * fast / 10) * dt; G.tilt += G.tv * dt; if (a > .5) hurt(dt * .05);
     if (a > T.fall) {
-      if (save.done >= T.savesUntil || G.saved) return crash('tip');
+      if ((level() >= T.savesUntil && !(run?.fell > 1)) || G.saved) return crash('tip');
       G.saved = true; G.tilt = Math.sign(G.tilt) * .8; G.tv = -Math.sign(G.tilt) * 2.4; G.warned = G.clock + 1; G.shake = .6; sfx('thud'); buzz(60); say('Bunty saved it!');
     }
     if (a > .5 && G.tilt * G.tv > 0 && G.clock - G.warned > 1.2) { G.warned = G.clock; say(G.tilt > 0 ? 'Steer right!' : 'Steer left!'); buzz(25); sfx('creak'); }
@@ -327,7 +368,7 @@ function ride(dt) {
   if (town(dt, fast)) return;
   // The stop circle
   const g = stopAt(); if (!g || G.busy || G.test) return; const d = Math.hypot(G.x - g.x, G.z - g.z);
-  if (G.hold > 0) { G.hold -= dt; if (!G.passed && G.hold < .75) { G.passed = true; if (load) toss(inHand(person(j.who), j.item)); else toss(null); } if (G.hold <= 0) { G.passed = false; load ? delivered() : loaded(); } }
+  if (G.hold > 0) { G.hold -= dt; if (!G.passed && G.hold < .75) { G.passed = true; if (!load) toss(null); else if (lastLeg(j)) toss(inHand(person(j.who), j.item)); } if (G.hold <= 0) { G.passed = false; !load ? loaded() : lastLeg(j) ? delivered() : seen(); } }
   else if (d < T.ring && G.y <= 0) { if (fast < T.enter) { G.hold = 1.35; G.passed = false; } else if (G.clock - G.warned > 1.2) { G.warned = G.clock; say('Slow down!'); } }
 }
 function solid(dt) { // walls, trees and water. Hard hits crash, soft ones slide along.
@@ -365,7 +406,7 @@ function others() { // everything standing or moving on the street
   return false;
 }
 /* Stunts: near misses, jumps and big saves. Each one within 6 seconds of the last pays more, up to 5 times */
-function stunt(n, text) { G.chain = G.clock - (G.stuntAt ?? -9) < 6 ? Math.min(5, G.chain + 1) : 1; G.stuntAt = G.clock; n *= G.chain; save.cash += n; today.cash += n; say(`${G.chain > 1 ? G.chain + 'x ' : ''}${text} +₹${n}`); sfx('coin'); }
+function stunt(n, text) { G.chain = G.clock - (G.stuntAt ?? -9) < 6 ? Math.min(5, G.chain + 1) : 1; G.stuntAt = G.clock; n *= G.chain; if (run) { if (!carrying() || G.job.t <= 0) return; n *= daily.POINTS.stunt * (run.rule.stunt || 1); G.job.bonus += n; say(`${text} +${n}`); return sfx('coin'); } save.cash += n; today.cash += n; say(`${G.chain > 1 ? G.chain + 'x ' : ''}${text} +₹${n}`); sfx('coin'); }
 function burn(m) { // petrol
   const was = save.fuel; save.fuel = Math.max(0, was - m / (T.range * (1 + .35 * up('tank'))));
   if (was > .25 && save.fuel <= .25) { say('Petrol low!', 1800); sfx('cough'); } if (was > 0 && save.fuel <= 0) { say('No petrol! Push!', 2200); sfx('cough'); keepSave(); }
@@ -387,7 +428,7 @@ const fillCost = () => Math.max(1, Math.round((1 - save.fuel) * FUEL_PRICE * (1 
 function town(dt, fast) { // true when a talk has started
   if (G.chai > 0 && (G.chai -= dt) <= 0) say('Chai khatam');
   if (G.busy) { const b = G.busy; b.t -= dt; b.each?.(dt); if (b.t <= 0) { G.busy = null; G.parked = true; b.done(); } return false; }
-  if (G.test) return testing(dt);
+  if (G.test) return testing(dt); if (run) { G.door = null; return false; }
   const p = G.hold > 0 || G.y > 0 ? null : places.find(q => Math.hypot(G.x - q.x, G.z - q.z) < 4.2), text = p && fast < T.enter ? DOOR[p.kind].offer() : ''; G.door = text ? p : null;
   if (p && p == G.detour && fast < 8.5) { G.detour = null; G.way = null; if (text) { enter(p); return G.mode != 'ride'; } }
   return police(dt, fast);
@@ -416,11 +457,11 @@ function testing(dt) {
 const bikeCop = policeBike(); bikeCop.visible = false; scene.add(bikeCop);
 let copWait = 0; const OFFICER = ['Hawaldar Shinde', 'Constable Pandey', 'Inspector Kaur'];
 function onDuty() { // new posts with every order
-  const free = nakas.filter(o => Math.hypot(o.x - G.x, o.z - G.z) > 40); cops.forEach((c, i) => { if (c.post && Math.hypot(c.post.x - G.x, c.post.z - G.z) < 40) return; const o = T.police && save.done >= 2 && free.length ? free.splice(Math.random() * free.length | 0, 1)[0] : null; c.post = o; c.seen = false; [c.x, c.z] = [c.hx, c.hz] = o ? o.stand : [999, 999]; });
+  const free = nakas.filter(o => Math.hypot(o.x - G.x, o.z - G.z) > 40); cops.forEach((c, i) => { if (c.post && Math.hypot(c.post.x - G.x, c.post.z - G.z) < 40) return; const o = law() && free.length ? free.splice(Math.random() * free.length | 0, 1)[0] : null; c.post = o; c.seen = false; [c.x, c.z] = [c.hx, c.hz] = o ? o.stand : [999, 999]; });
 }
 function police(dt, fast) {
   const c = G.cop; if (!c) {
-    if (T.police && save.done >= 2 && G.clock > copWait && !(G.hold > 0)) for (const [i, o] of cops.entries()) if (o.post && !o.seen && Math.hypot(o.post.x - G.x, o.post.z - G.z) < 9) {
+    if (law() && G.clock > copWait && !(G.hold > 0)) for (const [i, o] of cops.entries()) if (o.post && !o.seen && Math.hypot(o.post.x - G.x, o.post.z - G.z) < 9) {
       o.seen = true; const why = G.v > T.limit ? 'speed' : !save.licence && G.v > 3 && Math.random() < .4 ? 'papers' : ''; if (!why) continue;
       G.cop = { why, o, i, t: 6, kmh: Math.round(G.v * 3.6) }; sfx('whistle'); buzz(80); say('Ruko! Police!', 1800); break;
     }
@@ -456,7 +497,7 @@ function honk() {
 const BOOM = { tip: 'धड़ाम!', wall: 'धाड़!', cow: 'मूऽऽ!', goat: 'मेंऽऽ!', auto: 'ठाँय!', cart: 'फचाक!', lake: 'छपाक!', naka: 'टनाटन!' }; // the big comic word
 const SHOW = 2.1, sat = [0, 0, 0, 0]; // seconds of crash before the end screen, and how far each friend sits up (0 to 1)
 function crash(cause) {
-  const load = carrying(), k = load ? G.job.item : null; G.mode = 'crash'; if (G.cop) copWait = G.clock + 40; G.cop = G.test = G.busy = G.jump = null; crew[3].m.visible = true; pusher.visible = false; under.visible = false; G.cause = cause; G.after = 0; G.lost = load; G.hold = 0; G.shake = calm ? 0 : 1.5; sfx('crash'); if (!EK.manual) band?.fall(); if (cause == 'lake') sfx('splash');
+  const load = carrying(), k = load ? G.job.item : null; G.mode = 'crash'; if (G.cop) copWait = G.clock + 40; G.cop = G.test = G.busy = G.jump = null; crew[3].m.visible = true; pusher.visible = false; under.visible = false; G.cause = cause; G.after = 0; G.lost = load; if (run && load) run.fell++; G.hold = 0; G.shake = calm ? 0 : 1.5; sfx('crash'); if (!EK.manual) band?.fall(); if (cause == 'lake') sfx('splash');
   $('hud').classList.add('bang'); $('msg').classList.remove('on'); $('word').textContent = BOOM[cause] || BOOM.tip; $('boom').className = 'on'; sat.fill(0);
   const f = [Math.sin(G.h), -Math.cos(G.h)], tip = Math.sign(G.tilt || 1), right = [-f[1], f[0]], hard = cause == 'tip' ? .62 : cause == 'lake' ? .8 : .28, side = cause == 'tip' ? tip * 1.5 : 0, go = [f[0] * G.v * hard + right[0] * side, f[1] * G.v * hard + right[1] * side];
   const loose = (m, up, spread, spin, more) => { scene.attach(m); const b = { m, half: m.half?.clone(), v: new THREE.Vector3(go[0] + rnd(spread), up, go[1] + rnd(spread)), w: new THREE.Vector3(rnd(spin), rnd(spin), rnd(spin)), person: m.person, ...more }; G.bodies.push(b); return b; };
@@ -626,6 +667,7 @@ function sfx(k) {
   if (k == 'whoosh') { noise(.45, .16, 900); tone('sine', 240, 620, .35, .08); }
   if (k == 'cough') for (const t of [0, .16, .3]) { tone('sawtooth', 90, 45, .1, .14, t); }
   if (k == 'fill') for (let i = 0; i < 9; i++) tone('sine', 220 + i * 22, 300 + i * 24, .11, .1, i * .16);
+  if (k == 'ring') for (const at of [0, .1, .2, .3, .7, .8, .9, 1]) tone('square', at * 10 % 2 < 1 ? 880 : 1046, at * 10 % 2 < 1 ? 880 : 1046, .09, .05, at);
   if (k == 'shout') { tone('triangle', 480, 900, .09, .16); tone('sawtooth', 900, 620, .2, .05, .09); tone('triangle', 900, 620, .2, .15, .09); }
   if (k == 'peep') { tone('square', 470, 460, .1, .04); tone('square', 470, 460, .18, .04, .15); }
   if (k == 'thud') { tone('sine', 150, 50, .2, .4); noise(.12, .25, 500); }
@@ -728,7 +770,7 @@ $('big').addEventListener('click', e => { // tap a pump, chai stall, garage or t
   if (G.mode != 'ride' || G.test) return; const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left - 4, y = e.clientY - r.top - 4, hit = spots.map(s => [Math.hypot(s[0] - x, s[1] - y), s[2]]).sort((a, b) => a[0] - b[0])[0]; if (!hit || hit[0] > 30) return;
   headTo(G.detour == hit[1] ? null : hit[1]); place(0); drawAtlas();
 });
-function headTo(p) { G.detour = p; G.way = null; showCard(); if (p) say(`To ${p.name}!`, 1500); }
+function headTo(p) { if (run) return; G.detour = p; G.way = null; showCard(); if (p) say(`To ${p.name}!`, 1500); }
 
 /* ---------- Screens ---------- */
 let stopped = false, msgT, noteT;
@@ -738,7 +780,7 @@ function showCard() { // the order card at the top
   const j = G.job, c = $('card'), stop = G.test || G.detour; c.hidden = !stop && (!j || j.phase == 'done'); $('bal').hidden = !carrying(); $('time').hidden = !carrying() && !G.test; $('skip').hidden = !!G.test || carrying() || !(G.detour || j?.phase == 'fetch'); $('skip').textContent = G.detour ? 'Cancel stop' : 'Other order'; if (c.hidden) return;
   if (stop) { const k = G.test ? 'rto' : G.detour.kind; $('thumb').src = icon(k); c.classList.remove('carry'); $('step').textContent = G.test ? 'Driving test' : 'Going to'; $('what').textContent = G.test ? `Gate ${G.test.i + 1} of ${G.test.gates.length}` : G.detour.name; $('where').textContent = G.test ? 'on the maidan' : 'then back to the order'; if (j && carrying()) $('load').textContent = ITEMS[j.item].name; return; }
   const it = ITEMS[j.item], fetch = j.phase == 'fetch'; pic('thumb', j.item); c.classList.toggle('carry', !fetch);
-  $('step').textContent = fetch ? 'Pick up' : 'Deliver'; $('what').textContent = fetch ? SHOPS[j.item].name : j.who.name; $('where').textContent = fetch ? it.name : `at ${j.who.where}`; $('load').textContent = it.name;
+  $('step').textContent = fetch ? 'Pick up' : run ? `${run.i + 1} of ${run.jobs.length}` : lastLeg(j) ? 'Deliver' : 'Show it'; $('what').textContent = fetch ? SHOPS[shopOf(j.item)].name : j.who.name; $('where').textContent = fetch ? it.name : `at ${j.who.where}`; $('load').textContent = it.name;
 }
 const icons = {}; // round signs for pump, chai, garage and licence office
 function icon(k) { return icons[k] ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 100; dot(c.getContext('2d'), 50, 50, 44, k == 'rto' ? '#fff' : DOOR[k].color, DOOR[k].sign, k == 'rto' ? '#e8251a' : '#fff'); return c.toDataURL(); })(); }
@@ -759,10 +801,11 @@ const WHY = {
 };
 function finish() {
   G.shown = true; const j = G.job, w = WHY[G.cause]; $('etitle').textContent = w[0]; $('ewhy').textContent = (w[1] ? any(w[1]) + ' ' : '') + ITEMS[j.item].fell;
-  $('erank').textContent = rank(); $('edone').textContent = today.done; $('ecash').textContent = '₹' + today.cash; $('etotal').textContent = '₹' + save.cash; pic('epic', j.item); keepSave(); $('hud').hidden = true; $('end').hidden = false; $('end').classList.add('new'); setTimeout(() => $('end').classList.remove('new'), 350); // a late tap must not press a button by mistake
+  $('again').textContent = run ? 'Carry on' : 'Try again'; $('other').textContent = run ? 'Stop the challenge' : 'Take another order'; $('garage2').hidden = $('end').querySelector('.nums').hidden = !!run;
+  $('erank').textContent = run ? `Order ${run.i + 1} of ${run.jobs.length}, ${run.score} points so far. Each fall costs ${daily.POINTS.drop}.` : j.leg ? `Start again from ${CUSTOMERS[j.stops[j.leg - 1].i].name}.` : rank(); $('edone').textContent = today.done; $('ecash').textContent = '₹' + today.cash; $('etotal').textContent = '₹' + save.cash; pic('epic', j.item); keepSave(); $('hud').hidden = true; $('end').hidden = false; $('end').classList.add('new'); setTimeout(() => $('end').classList.remove('new'), 350); // a late tap must not press a button by mistake
 }
 /* The garage: opens at Raju Garage, from the start screen and after a crash */
-let bay = null, tab = 'up'; const $garage = () => !!bay, faces = () => !!bay || !!chat; // bay: where it was opened from. faces: the camera looks at the four from the front
+let bay = null, tab = 'up'; const $garage = () => !!bay, faces = () => !!bay || !!chat || !!run?.over; // bay: where it was opened from. faces: the camera looks at the four from the front
 function openGarage(from) {
   audioOn(); if (from == 'end') { const j = G.job; reset(backOnRoad(), j); G.shown = true; G.parked = true; if (j) items[j.item].visible = false; } if (from != 'start') G.mode = 'talk';
   bay = from; G.v = 0; G.door = null; for (const id of ['hud', 'start', 'end']) $(id).hidden = true; $('garage').hidden = false; $('gdone').textContent = from == 'ride' ? 'Ride on' : 'Done'; drawGarage(); hum();
@@ -780,15 +823,16 @@ function drawGarage() {
 for (const b of $('gtabs').children) b.onclick = () => { tab = b.dataset.tab; $('glist').scrollTop = 0; drawGarage(); };
 $('gdone').onclick = closeGarage; $('garage1').onclick = () => openGarage('start'); $('garage2').onclick = () => openGarage('end'); $('do').onclick = e => { e.currentTarget.blur(); action()?.[1](); };
 $('fuel').onclick = () => { if (G.mode == 'ride' && !G.test) headTo(G.detour?.kind == 'pump' ? null : nearest('pump')); };
-function hideAll() { for (const id of ['start', 'end', 'paused', 'atlas', 'note', 'talk', 'garage']) $(id).hidden = true; $('hud').hidden = false; stopped = false; padId = null; held.gas = held.brake = false; moveStick(); setPad(0); look.yaw = look.pitch = 0; }
-function start() { audioOn(); hideAll(); reset(START); newJob(); say('New order!'); }
-function again() { const j = G.job; audioOn(); hideAll(); if (!j) return start(); Object.assign(j, { phase: 'carry', cond: 1, t: j.limit, held: false }); reset(j.shop, j); say('Again!'); }
-function other() { hideAll(); const at = backOnRoad(); reset(at); turn++; newJob(); }
+function hideAll() { for (const id of ['start', 'end', 'paused', 'atlas', 'note', 'talk', 'garage', 'result']) $(id).hidden = true; $('hud').hidden = false; stopped = false; padId = null; held.gas = held.brake = false; moveStick(); setPad(0); look.yaw = look.pitch = 0; }
+function start() { audioOn(); hideAll(); leaveRun(); reset(START); newJob(); say('New order!'); }
+function again() { const j = G.job; audioOn(); hideAll(); if (!j) return start(); Object.assign(j, { phase: 'carry', cond: j.fromCond || 1, t: j.fromT || j.limit, held: false, bonus: 0 }); reset(j.from || j.shop, j); say('Again!'); }
+function other() { if (run) return backToWork(); hideAll(); const at = backOnRoad(); reset(at); turn++; newJob(); }
 function skip() { if (G.detour) return headTo(null); if (G.job?.phase != 'fetch' || G.hold > 0) return; turn++; newJob(); say('New order!'); }
-function pause(on) { if (G.mode != 'ride' && on) return; stopped = on; $('paused').hidden = !on; $('hud').hidden = on || G.mode != 'ride'; hum(); }
+function pause(on) { if (G.mode != 'ride' && on) return; $('daily2').hidden = save.done < 2; $('daily2').textContent = run ? 'Stop the challenge' : "Today's challenge"; stopped = on; $('paused').hidden = !on; $('hud').hidden = on || G.mode != 'ride'; hum(); }
 $('play').onclick = start; $('again').onclick = again; $('other').onclick = other; $('skip').onclick = e => { e.currentTarget.blur(); skip(); }; $('pause').onclick = () => pause(true); $('resume').onclick = () => pause(false); mini.onclick = () => bigMap(true); $('mapback').onclick = () => bigMap(false); $('seemap').onclick = $('peek').onclick = () => bigMap(true);
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound: off' : 'Sound: on'; };
 const showMusic = () => { $('band').textContent = save.music ? 'Music: on' : 'Music: off'; }; showMusic();
+$('daily1').onclick = $('rerun').onclick = () => startRun(); $('daily2').onclick = () => run ? backToWork() : startRun(); $('share').onclick = share; $('work').onclick = backToWork;
 $('band').onclick = () => { save.music = !save.music; keepSave(); showMusic(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode == 'ride' && !stopped) pause(true); });
 
@@ -799,7 +843,7 @@ let stood = 0; const touchy = matchMedia('(pointer: coarse)').matches;
 function hudDraw() {
   const wait = G.mode == 'ride' && Math.abs(G.v) < .3 && !input.gas && !input.brake && !G.busy && !(G.hold > 0) && G.job && G.job.phase != 'done'; $('gas').classList.toggle('nudge', wait); // standing still: show how to set off
   if (!wait) stood = G.clock; else if (G.clock - stood > 3) { stood = G.clock - .5; say(touchy ? 'Push the stick up' : 'Up arrow to go'); }
-  put1('cash', '₹' + save.cash); const kmh = Math.round(Math.abs(G.v) * 3.6); put1('kmh', kmh); $('kmh').classList.toggle('fast', T.police && save.done >= 2 && G.v > T.limit); const f = save.fuel.toFixed(2); if (el.f !== f) { el.f = f; $('fuel').style.setProperty('--f', f); $('fuel').classList.toggle('low', f <= .25); }
+  put1('cash', run ? `${run.score + (carrying() ? G.job.bonus : 0)} points` : '₹' + save.cash); const kmh = Math.round(Math.abs(G.v) * 3.6); put1('kmh', kmh); $('kmh').classList.toggle('fast', law() && G.v > T.limit); const f = save.fuel.toFixed(2); if (el.f !== f) { el.f = f; $('fuel').style.setProperty('--f', f); $('fuel').classList.toggle('low', f <= .25); }
   const c = G.cop, act = action(); $('do').hidden = !act; if (act) put1('do', act[0]); const w = G.shout; if (el.w !== w) { el.w = w; $('shout').className = w ? 'on ' + (w.side < 0 ? 'l' : w.side > 0 ? 'r' : '') : ''; if (w) { $('sword').textContent = w.word; $('sgo').textContent = w.side < 0 ? '← ' + w.go : w.side > 0 ? w.go + ' →' : w.go; } } $('cop').hidden = !c; if (c) put1('cop', c.run ? `Get away! ${Math.ceil(c.t)}` : `Police! Brake and stop: ${Math.ceil(c.t)}`);
   const j = G.job, g = goal(); if (g && G.way) put1('dist', Math.max(0, Math.round(G.way.length / 5) * 5) + ' m'); if (G.test) { const t = Math.max(0, Math.ceil(G.test.t)); put1('time', t + ' s'); $('time').classList.toggle('low', t <= 10); const w = `Gate ${G.test.i + 1} of ${G.test.gates.length}`; if ($('what').textContent != w) showCard(); return; } if (!j) return;
   if (carrying()) { const t = Math.max(0, Math.ceil(j.t)); put1('time', t ? t + ' s' : 'Late'); $('time').classList.toggle('low', t <= 10); put1('cond', (G.grip > 0 ? 'Bunty has it, ' : G.chai > 0 ? `chai ${Math.ceil(G.chai)} s, ` : '') + Math.round(j.cond * 100) + '%'); el.bar.style.left = 50 + clamp(G.tilt / T.fall, -1, 1) * 47 + '%'; }
@@ -840,14 +884,14 @@ function takeThumbs() { // little pictures of the food for the cards and the map
   renderer.setPixelRatio(r); size();
 }
 // Handle for automated tests and for Claude Code: EK.G is the live state, EK.step() advances 1/60 s.
-const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
+const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; showMusic(); }, get band() { return band; }, places, nearest, enter, daily, startRun, backToWork, SPECIALS, get run() { return run; }, action, haggle, SKILLS, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
   callFolk(); sky.lamps(city.LAMPS); birds = makeBirds(scene, ...city.airways()); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });
   const poster = city.spot({ cell: [1, 2], side: 'w', f: .5 }); // a sunny shop front for the start screen. The ride itself begins at START
   Object.assign(G, { x: poster.x, z: poster.z, h: poster.h, cy: poster.h, st: 0, vy: 0, bodies: [] }); mount(); G.mode = 'menu';
   await Promise.race([loading, new Promise(r => setTimeout(r, 8000))]); // wait for the characters, but never more than 8 seconds
-  if (G.mode == 'menu') mount(); b.disabled = false; b.textContent = save.done ? 'Back to work' : 'Start work'; $('garage1').hidden = !save.done && !save.cash; $('rank').textContent = save.done ? `${rank()}. ${save.done} deliveries, ₹${save.cash} saved.` : 'Ride anywhere. 6 shops, 13 customers.';
+  if (G.mode == 'menu') mount(); b.disabled = false; b.textContent = save.done ? 'Back to work' : 'Start work'; $('garage1').hidden = !save.done && !save.cash; $('daily1').hidden = save.done < 2; document.querySelector('#start ul').hidden = save.done > 2; $('dare').hidden = !dared; $('dare').textContent = `A friend dares you: ${dared} points today.` + (save.done < 2 ? ' Two deliveries first, then the challenge opens.' : ''); if (best()) $('daily1').textContent = `Challenge, best ${best()}`; $('rank').textContent = save.done ? `${rank()}. ${save.done} deliveries, ₹${save.cash} saved.` : 'Ride anywhere. 6 shops, 13 customers.';
 })().catch(e => { console.error(e); $('play').textContent = 'Something broke. Reload the page.'; });
 requestAnimationFrame(frame);
 }
