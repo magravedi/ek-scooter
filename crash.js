@@ -26,6 +26,11 @@ const PIECES = {
     b.put('bead', '#ff9a2e', 0, .13, 0, .17, .1, .03).put('bead', '#7a1f1f', .172, -.02, 0, .03, .05, .045);
   },
   egg(b) { b.put('disc', '#fffdf6', 0, 0, 0, .4, .03, .34).put('disc', '#fffdf6', .1, -.012, .11, .24, .03, .2).put('disc', '#fffdf6', -.12, -.012, -.08, .2, .03, .24).put('bead', '#ffb300', .01, .03, 0, .17, .1, .17); }, // fried, for a helmet
+  floor(b) { b.lathe('#fff6e6', [[0, -.11], [.245, -.11], [.255, -.08], [.255, .08], [.235, .11, '#ff9cc6'], [0, .11]], 22); ring(10, (x, z, i) => b.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', x * .255, -.08, z * .255, .06, .055, .06)); },
+  couple(b) { b.lathe('#fff6e6', [[0, -.09], [.115, -.09], [.12, .06], [.1, .08, '#ff9cc6'], [0, .08]], 18); for (const [x, c, h] of [[-.042, '#d11a3f', '#ffc21c'], [.042, '#fff0cf', '#d3202f']]) b.put('cone', c, x, .14, 0, .085, .12, .085).put('bead', '#9a5f3c', x, .215, 0, .055, .055, .055).put('bead', h, x, .24, .006, .062, .034, .062); },
+  telly(b) { const w = '#8a5a2c', e = '#e9e0cb'; for (const s of [-1, 1]) b.box(w, s * .27, 0, 0, .04, .4, .3).box(w, 0, s * .19, 0, .58, .04, .3).box(e, s * .235, 0, -.14, .03, .36, .03).box(e, 0, s * .16, -.14, .48, .03, .03).box('#c9d2d8', s * .09, .31, 0, .012, .24, .012, 0, 0, -s * .85).put('bead', '#e8251a', s * .18, .39, 0, .03, .03, .03); }, // no screen left, so a face can look out
+  tube(b) { b.box('#17324a', 0, 0, 0, .34, .26, .05).put('cone', '#4a4a58', 0, 0, .12, .28, .22, .24, Math.PI / 2); },
+  kulfi(b) { b.put('cone', '#fff0cf', 0, 0, 0, .13, .26, .13, Math.PI).put('bead', '#a8d86a', 0, .12, 0, .12, .05, .12).put('cyl', '#d9a860', 0, .19, 0, .02, .12, .02); },
   cream(b) { b.put('bead', '#fff6e6', 0, 0, 0, .2, .13, .08).put('bead', '#ff9cc6', .07, .05, .01, .11, .09, .07).put('bead', '#fff6e6', -.08, -.05, .01, .1, .12, .07).put('bead', '#d8142f', .01, .03, -.045, .045, .045, .045); },
 };
 const glass = new THREE.MeshPhongMaterial({ color: '#d5f4ff', transparent: true, opacity: .34, shininess: 120, specular: '#ffffff', depthWrite: false, side: THREE.DoubleSide });
@@ -50,6 +55,9 @@ const SPILL = {
   eggs: { big: [['tray', 4, [.27, .03, .27], 0, 5]], crumbs: [[26, ['#fff3e0', '#fff3e0', '#e9c4a0'], [.13, .13, .17], 'egg'], [14, ['#fffdf6', '#f3dcc0'], [.07, .02, .05]]], mess: 0, color: ['#fffdf6'], size: .5, pool: 2, hat: [['egg', 1, false, .025]], sound: 'splat' },
   cake: { big: [['tier', 1, [.23, .1, .23], -.12, 4.4], ['top', 1, [.15, .09, .15], .15, 6.4]], crumbs: [[26, ['#ff9cc6', '#fff6e6'], [.13, .1, .12]], [16, ['#8a4a2a', '#a86036'], [.1, .08, .1]], [7, ['#d8142f'], [.08, .08, .08]], [5, ['#3fb1cf', '#ffc21c', '#4aa33a'], [.03, .03, .16]]], mess: .4, color: ['#ff9cc6', '#fff6e6'], size: .55, pool: 3, cream: true, hat: [['top', 2, false, .06]], sound: 'splat' },
   fish: { big: [['bowl', 1, [.27, .24, .27], 0, 5]], crumbs: [[44, ['#8fdcff', '#c9f0ff', '#5cc4f5'], [.09, .09, .09], 'drop'], [9, ['#e8257a', '#3fb1cf', '#fff6dc'], [.07, .06, .07]], [6, ['#3f9142'], [.03, .03, .2]]], mess: 0, color: ['#7fcdf0'], size: .95, pool: 3, hop: 0, sound: 'glass' },
+  shaadi: { big: [['floor', 1, [.25, .11, .25], -.3, 3.8], ['tier', 1, [.23, .1, .23], 0, 5.2], ['couple', 1, [.12, .1, .12], .3, 7.4]], crumbs: [[24, ['#ff9cc6', '#fff6e6'], [.14, .11, .13]], [14, ['#8a4a2a', '#a86036'], [.1, .08, .1]], [16, ['#ffc21c', '#ff8a1c'], [.07, .06, .07]]], mess: .45, color: ['#ff9cc6', '#fff6e6'], size: .62, pool: 4, cream: true, hat: [['couple', 3, false, .06]], sound: 'splat' },
+  tv: { big: [['telly', 1, [.28, .2, .15], 0, 4.6], ['tube', 1, [.17, .13, .12], 0, 6]], crumbs: [[22, ['#8fdcff', '#17324a', '#c9d2d8'], [.08, .02, .1]], [14, ['#8a5a2c', '#5f3b1c'], [.13, .03, .07]], [7, ['#e8251a', '#ffc21c', '#4aa33a'], [.03, .03, .14]]], mess: 0, color: ['#2b2b38'], size: .4, pool: 0, hat: [['telly', 1, false, -.36]], sound: 'glass' },
+  kulfi: { big: [['handi', 1, [.3, .17, .3], -.05, 4.4], ['kulfi', 5, [.06, .13, .06], .15, 6.6]], crumbs: [[24, ['#e6f7ff', '#cdeefb'], [.09, .08, .09]], [12, ['#fff0cf', '#ffd9a0', '#a8d86a'], [.09, .08, .09]], [8, ['#c0502a', '#a03e1e'], [.14, .1, .11]]], mess: .35, color: ['#fff0cf', '#ffd9a0'], size: .5, pool: 3, hat: [['handi', 3, true, .02], ['kulfi', 1, true, .02]], sound: 'clay' },
 };
 const HEAD_WAIT = 1.35; // seconds until something lands on a head
 
