@@ -448,7 +448,9 @@ function ground() {
     if (i > 0 && j > 0 && i < N && j < N) for (const a of [6.6, P - 8.8]) for (let o = -4.4; o <= 4.5; o += 1.1) strip(a, 2.2, o, .55); // zebra crossings
   }
   for (let i = 0; i < 90; i++) { const up = R() < .5, l = line(R() * (N + 1) | 0) + (R() - .5) * 8, t = (R() - .5) * 2 * HALF, x = up ? l : t, z = up ? t : l; if (onRoad(x, z)) b.put('disc', R() < .5 ? '#7c6f74' : '#94868a', x, .006, z, 1 + R() * 2, .01, 1 + R() * 2.4); }
-  const m = b.mesh(false, GROUND); m.renderOrder = 30; group.add(m);
+  const tiles = new Map(), size = 2 * (E + FACE) / 4; // cut into 4 by 4 pieces, so the road behind the camera is not drawn
+  for (let i = 0; i < b.p.length; i += 9) { const k = [0, 2].map(q => Math.max(0, Math.min(3, Math.floor((b.p[i + q] + b.p[i + q + 3] + b.p[i + q + 6]) / 3 / size + 2)))).join(); if (!tiles.has(k)) tiles.set(k, new Build()); const t = tiles.get(k); for (let q = i; q < i + 9; q++) { t.p.push(b.p[q]); t.c.push(b.c[q]); } }
+  for (const t of tiles.values()) { const m = t.mesh(false, GROUND); m.renderOrder = 30; group.add(m); }
   const base = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#c9b57a' })); base.position.y = -.9; base.renderOrder = 31; group.add(base);
 }
 export const airways = () => { const at = (x, y, z) => { const w = warp(x, z); return [w[0], y, w[1]]; }; return [[at(...[cellMid(0, 2)[0], 13, cellMid(0, 2)[1]]), at(cellMid(2, 2)[0], 11, cellMid(2, 2)[1]), at(cellMid(1, 1)[0], 13, cellMid(1, 1)[1]), at(cellMid(3, 0)[0], 10, cellMid(3, 0)[1])], [at(cellMid(3, 3)[0], 21, cellMid(3, 3)[1]), at(cellMid(0, 1)[0], 19, cellMid(0, 1)[1]), at(cellMid(1, 3)[0], 22, cellMid(1, 3)[1]), at(cellMid(0, 4)[0], 20, cellMid(0, 4)[1]), at(cellMid(4, 0)[0], 21, cellMid(4, 0)[1]), at(cellMid(2, 1)[0], 23, cellMid(2, 1)[1])]]; };

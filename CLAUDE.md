@@ -4,6 +4,7 @@ Physics-comedy delivery game. Four friends on one scooter deliver wobbly food ar
 Current stage: single-player prototype. The only question it has to answer is "do people hit Try again without being asked?"
 
 ## Where things stand (26 Dec 2026)
+- 26 Dec 2026, asked for by the owner: softer riding (the stick never starts the scooter unless pushed up, letting go rolls on instead of braking), a new crash (step 2 of `ART-PLAN.md`) and a new scooter. None of it confirmed by the owner yet. Ask how the riding feels first.
 - 26 Dec 2026, asked for by the owner: Chotu, Pinky and Bunty are now Blender models in Raju's quality. This finishes the models of step 1 of `ART-PLAN.md`. Not yet confirmed by the owner as final.
 - 26 Dec 2026, asked for by the owner: better light, a more Indian city, petrol, police and licence, garage, stunts, a smaller HUD and an analog stick. `BRIEF.md` is the plan for this and holds the list of ideas for later. Ask the owner which idea comes next.
 - 25 Dec 2026, asked for by the owner: the straight street with the fridge became an open city with a map, customers and six small deliveries. The list of things to deliver will grow later.
@@ -22,15 +23,17 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - `START-HERE.md`: how to play, and how to change the game from a phone.
 - `tests/drive.py`: automatic riders and checks, see Testing.
 - `index.html`: page, HUD, start, end, pause and map screens, styles. Loads three.js 0.160.0 from jsDelivr through an import map.
-- `blender/surfkit.py`: shared tools for finished characters (shapes, cloth folds, stitching, texture painting). `blender/raju.py` is the quality reference, copy its approach. `blender/viewer.html?who=raju` (or `chotu`, `pinky`, `bunty`, `all`) shows characters alone, through the local server.
+- `blender/surfkit.py`: shared tools for finished characters (shapes, cloth folds, stitching, texture painting). `blender/raju.py` is the quality reference, copy its approach. `blender/viewer.html?who=raju` (or `chotu`, `pinky`, `bunty`, `scooter`, `all`) shows characters alone, through the local server.
 - `blender/friendkit.py`: parts shared by `chotu.py`, `pinky.py` and `bunty.py` (faces, arms, hands, feet, hair, collars, flying cloth). A change here needs all three built again.
 - `friends.js`: loads the characters, and how they move and pull faces. Shared by the game and the viewer.
 - `models/`: exported `.glb` files, made by the scripts. Do not edit by hand.
+- `scooter.js`: the scooter, its painted art, turning wheels and handlebar, garage upgrades and extras. The most important thing on screen, the game is named after it.
+- `crash.js`: how each delivery breaks, crumbs, splats, dust, dizzy stars, and what lands on whose head (`SPILL`).
 - `game.js`: riding, street life, orders, crash, camera, sound, input, screens. ES modules, no build step. Sections are marked with `/* ---------- */` headers.
 - `orders.js`: the deliveries, shops, customers, places (petrol pumps, chai, garage, licence office), police posts, ramps, prices, upgrades, paints and extras. This is the file to grow.
 - `city.js`: the map, buildings, landmarks, what is solid, `route()` and the map picture.
 - `sky.js`: time of day, sun, clouds, stars, lamps, birds and kites. One day lasts 800 seconds.
-- `things.js`: models made in code: the six deliveries (`DRAW`), people, vehicles, animals, and the scooter with its upgrades. `kit.js`: small shared tools, `Build`, and the surface of walls and roads.
+- `things.js`: models made in code: the six deliveries (`DRAW`), people, vehicles and animals. `kit.js`: small shared tools, `Build`, and the surface of walls and roads.
 - `old-street/`: the first version with the fridge.
 
 ## Run
@@ -53,20 +56,23 @@ Explain in plain words, not code. Run commands yourself, and show results as som
 - Places: `PLACES` in `orders.js`, what each one does is `DOOR` and `enter()` in `game.js`. Police: `police()` and `caught()`. They stop only riders over 40 km/h or without a licence, never before the second delivery, and a fine never takes money below zero. No bribes. Garage: `UPGRADES` in `orders.js`, `up()` reads the level.
 - The game can never get stuck: with no petrol the friends push, and a pump gives some petrol even without money. Keep it so.
 - Saved game: new fields go into `FRESH()`, `tidy()` repairs old saves.
-- Controls: the stick gives `input.steer` (-1 to 1) and `input.gas` (0 to 1), pulling it down brakes. It moves to where the thumb lands. Gas, brake and horn buttons and the keys still work.
+- Controls: the stick gives `input.steer` (-1 to 1) and `input.gas` (0 to 1), pulling it down brakes. It moves to where the thumb lands, and follows the thumb sideways only, so easing back never brakes by accident. Only gas or brake may move a standing scooter, steering never. Letting go is not a brake: it glides down to `cruise` and keeps rolling until the brake. Keep it so, the owner asked for it. Gas, brake and horn buttons and the keys still work.
 - Cows, carts, potholes, breakers and goats: the block under "Street life" in `game.js`. Same places every time. More of them wake up as `save.done` grows (`busy()`).
 - People in open places always jump clear and can never be hit. Keep it so.
 - Models: each `...Mesh` faces -z and has a `half` size used for crash physics. Swap for Blender `.glb` files one at a time.
 - Characters: `friends.js`. The `FRIENDS` table holds each seat, crash size, arm lengths and what the hands do. Arm lengths must match the Blender scripts, seats and sizes must not change or the ride changes.
 - A character `.glb` has parts `body` (seat and legs), `chest`, `arm_l/r`, `fore_l/r`, `head`, `face_calm/worried/scream/dazed`, and where needed `scarf_1..3`, `plait_1..3`, `walk`, `walk_l/r` (Bunty's legs for pushing), and shape keys `wind_a/b` for the shirt. `loadFriend()` joins the parts into one moving mesh, so a friend is one draw call. `wear(face)` picks what shows. Shadows use a rougher copy.
 - `pose()` leans the chest, places the hands (handlebar, Raju's shoulder, phone, the load), turns the head and moves cloth. `push()` is Bunty walking behind the scooter. `act()` in `game.js` picks the mood and must never change `G`.
+- Scooter: `makeScooter()` in `scooter.js`. `dress(paint, up, extras)` builds it, `live()` moves wheels, handlebar, brake lamps and the lemon, `loose()` and `whole()` take the front wheel off in a crash and put it back. Painted pictures are in `ART` / `drawArt()`. Shadows use plain boxes (`shade`). Seats, grips and carrier must stay in place.
+- Crash: `crash()`, `tumble()`, `sitUp()` in `game.js`. The friends fly, land near each other, then sit up dizzy. The end card comes after `SHOW` seconds, a tap skips to it. `EK.crashNow('cow')` starts one for testing. Nobody is ever hurt.
+- Leg joints are added when a friend loads (`bendLegs()` in `friends.js`), the `.glb` files have none.
 - Physics: `ride()`, `solid()` and `others()` for riding, `tumble()` for crashes, at a fixed 1/60 s step. Drawing code (`place`, `shoot`, `act`) must not change the ride.
 - `keepSmooth()` lowers sharpness on slow devices, and undoes it when it does not help (battery savers cap at 30 fps).
 
 ## Testing
 Run `python3 tests/drive.py` after changing tuning, the city or orders (needs `pip install playwright` and `playwright install chromium`). Parts can run side by side: `map screens`, `town`, `shift`, `wander`, `biryani pizza`, `dabba eggs`, `cake fish`. All of them together take about two minutes.
-- `map`: every shop and door is on the street, free, and reachable. `screens`: every button and the full pick up, drop, retry, deliver, pay cycle. `town`: petrol, chai, police and chases, licence test, garage, jumps, old saves. `shift`: 8 minutes of work, with petrol and police. `wander`: random riding, nobody may get stuck, leave town or touch a person. All must show no problems.
-- Baseline, on time out of careful 12, novice 9, racer 6: biryani 10/7/6, pizza 8/6/6, dabba 7/8/5, eggs 8/5/2, cake 11/6/3, fish 7/6/0 (26 Dec 2026, one run moves by 2 or 3 either way, the same with the new characters). Shift: 8 to 11 deliveries, about 2 petrol stops and 2 police stops. Most on screen: about 90 draw calls (in a crash), 196,000 triangles. That is close to the limit of 200,000, so new models must replace triangles, not add them. Results move a little with every change. Careless riders should sometimes drop the harder items (`tip`), careful ones rarely.
+- `map`: every shop and door is on the street, free, and reachable. `screens`: every button, the full pick up, drop, retry, deliver, pay cycle, a crash with every delivery, and that the end card fits on upright and sideways phones. `town`: petrol, chai, police and chases, licence test, garage, jumps, old saves. `shift`: 8 minutes of work, with petrol and police. `wander`: random riding, nobody may get stuck, leave town or touch a person. All must show no problems.
+- Baseline, on time out of careful 12, novice 9, racer 6: biryani 8/7/5, pizza 10/8/5, dabba 9/8/4, eggs 8/6/4, cake 11/5/1, fish 8/5/3 (26 Dec 2026, one run moves by 2 or 3 either way). Shift: 8 to 11 deliveries, about 2 petrol stops and 2 police stops. Most on screen: about 70 draw calls and 196,000 triangles with a plain scooter, just under 200,000 with every upgrade. That is at the limit of 200,000, so new models must replace triangles, not add them. Results move a little with every change. Careless riders should sometimes drop the harder items (`tip`), careful ones rarely.
 - `window.EK` exposes `G` (state), `input`, `start()`, `step()`, `newJob(kind)`, `reset(place, job)`. Set `EK.manual = true` to stop the draw loop, then call `EK.step()` in a loop to simulate fast. These are simulated riders, not proof that it is fun or fair for people.
 
 ## Roadmap gates

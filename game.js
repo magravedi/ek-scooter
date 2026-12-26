@@ -6,7 +6,9 @@ import { FRIENDS, loadFriend, friend, pose, push as shove } from './friends.js';
 import { Build, clamp, lerp, ease, turnTo, rng, pick, air } from './kit.js';
 import * as city from './city.js';
 import { ITEMS, FIRST_ITEMS, SHOPS, CUSTOMERS, PLACES, NAKAS, RAMPS, FINES, FUEL_PRICE, CHAI_PRICE, TEST_PRICE, UPGRADES, PAINTS, PAINT_PRICE, EXTRAS, RANKS } from './orders.js';
-import { itemMesh, rider, scooterMesh, spawn, policeBike, flagGate } from './things.js';
+import { makeScooter } from './scooter.js';
+import { itemMesh, rider, spawn, policeBike, flagGate } from './things.js';
+import { makeMess } from './crash.js';
 import { makeSky, makeBirds, spotTexture, DAY_START } from './sky.js';
 {
 const $ = id => document.getElementById(id);
@@ -14,8 +16,12 @@ const { P, N, HALF, ROAD, warp, unwarp, heading, bendDir, DIRS, line } = city;
 
 /* ---------- Tuning: change the feel of the game here ---------- */
 const T = {
-  cruise: 7.5, top: 16, back: 2.6,   // speed in m/s without gas, with gas, backwards
-  accel: 7, coast: 3.5, brake: 15,
+  slow: 3, top: 16, back: 2.6,       // speed in m/s with the smallest push on the stick, with a full push, backwards
+  cruise: 7.5,        // let go of the gas and it glides down to this speed, then keeps rolling until you brake. It never speeds up by itself
+  accel: 7, brake: 15,
+  roll: .35, wind: .07, // how gently it loses speed when you let go: roll + wind x speed, in m/s2
+  coast: 3.5,         // the same on grass, where the ground holds the wheels
+  smooth: 9, bite: 12, // how softly the pull of the engine and the bite of the brake build up. Higher is more sudden
   grass: 10.5,        // top speed off the road
   steer: 8.6,         // how hard it can turn, m/s2 sideways
   tight: 4.4,         // below this speed the turn gets no tighter
@@ -27,7 +33,7 @@ const T = {
   savesUntil: 4,      // Bunty catches the first fall on your first 4 orders
   smash: 9.5,         // hitting a wall or tree harder than this is a crash, softer is a bump
   hit: 4.5,           // the same for cows, carts and autos
-  ring: 4.6, slow: 10, // size of the stop circle, and the fastest you may enter it
+  ring: 4.6, enter: 10, // size of the stop circle, and the fastest you may enter it
   pace: 7.8, spare: 11, // time allowed = street distance / pace + spare seconds
   range: 2300,        // metres on a full tank. Petrol is only used after your first delivery
   push: 5,            // speed with an empty tank, when the friends push
@@ -58,7 +64,7 @@ scene.add(city.group);
 const sky = makeSky(scene, sun, soft, hills); let day = DAY_START, birds = null; // day: seconds, see sky.js
 
 /* ---------- The scooter and its crew ---------- */
-const rig = new THREE.Group(), bike = new THREE.Group(), cargo = new THREE.Group(), scooter = scooterMesh();
+const rig = new THREE.Group(), bike = new THREE.Group(), cargo = new THREE.Group(), scooter = makeScooter();
 const crew = [
   { name: 'Chotu', m: rider('#ffc21c', '#7a1f6b', '#1f1722', { size: .72, stand: true, arms: 1.9 }) },
   { name: 'Raju', m: rider('#e8257a', '#2d56b3', '#1f1722', { helmet: '#ff8a1c', arms: 1.3 }) },
@@ -74,26 +80,24 @@ function act(dt) { // reads the state of the ride and never changes it
   const load = !crash && carrying() && items[G.job.item].parent == cargo ? Object.assign(hug, { half: items[G.job.item].half, lean: cargo.rotation.z, at: cargo.position }) : null;
   crew.forEach((c, i) => {
     const m = c.m; if (!m.mesh) return;
-    const b = crash && G.bodies.find(q => q.m == m), speed = b ? b.v.length() : G.v;
-    const mood = chat ? (cops.some(c => c.talk) ? 'worried' : 'calm') : crash ? (G.after > 1 && speed < 1.2 ? 'dazed' : 'scream') : G.mode == 'menu' ? 'calm' : lean > .5 || G.y > .45 ? 'scream' : lean > .26 || G.y > .1 || (carrying() && G.job.t <= 0) ? 'worried' : 'calm';
+    const b = crash && G.bodies.find(q => q.m == m), speed = b ? b.sit ? 0 : b.v.length() : G.v;
+    const mood = chat ? (cops.some(c => c.talk) ? 'worried' : 'calm') : crash ? (b?.sit > .3 ? 'dazed' : 'scream') : G.mode == 'menu' ? 'calm' : lean > .5 || G.y > .45 ? 'scream' : lean > .26 || G.y > .1 || (carrying() && G.job.t <= 0) ? 'worried' : 'calm';
     const look = G.mode == 'ride' && lean > .24 && (lean > .5 || Math.sin(time * 4 + i) > -.3);
-    pose(m, { dt, time, mood, look, crash, speed, steer: G.st, air: G.y, load });
+    pose(m, { dt, time, mood, look, crash, sit: b?.sit || 0, speed, steer: G.st, bar: scooter.bar, air: G.y, load });
   });
 }
 scene.add(rig); rig.add(bike);
 const items = {}; for (const k in ITEMS) items[k] = itemMesh(k); // one of each, moved between shop, scooter and customer
 const under = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spotTexture(), color: '#2f7bff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); under.position.y = .09; under.renderOrder = 42; under.visible = false; rig.add(under);
-function dressUp() { const g = scooterMesh(PAINTS[save.paint]?.[1], save.up, save.worn).geometry; scooter.geometry.dispose(); scooter.geometry = g; under.visible = save.worn.includes('glow'); } // paint, upgrades and extras on the scooter
+function dressUp() { scooter.dress(PAINTS[save.paint]?.[1], save.up, save.worn); under.visible = save.worn.includes('glow'); } // paint, upgrades and extras on the scooter, see scooter.js
 function mount() {
   dressUp();
   for (const c of crew) if (c.next) { c.m.removeFromParent(); c.m = c.next; c.next = null; }
-  bike.add(scooter, cargo); scooter.position.set(0, 0, 0); scooter.quaternion.identity(); cargo.position.set(0, .87, 1.46);
+  bike.add(scooter, cargo); scooter.whole(); cargo.position.set(0, .87, 1.46);
   for (const c of crew) { bike.add(c.m); c.m.position.set(...c.at); c.m.rotation.set(0, 0, 0); c.m.arms.forEach(a => a.rotation.set(a.rest, 0, 0)); }
   crew.forEach((c, i) => c.m.front = crew[i - 1]?.m);
 }
-const bits = Array.from({ length: 20 }, (_, i) => { const m = new Build().put(i % 4 == 3 ? 'box' : 'ball', '#ffffff', 0, 0, 0, .2, .2, .2).mesh(true, new THREE.MeshLambertMaterial()); m.visible = false; m.half = new THREE.Vector3(.1, .1, .1); scene.add(m); return m; });
-const dust = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 0), new THREE.MeshLambertMaterial({ color: '#e8c79a', transparent: true })); m.visible = false; m.life = 0; scene.add(m); return m; });
-function puff(x, y, z, n, size, color = '#e8c79a') { for (const d of dust) if (n && d.life <= 0) { n--; d.life = 1; d.size = size; d.visible = true; d.material.color.set(color); d.position.set(x + rnd(size / 2), y, z + rnd(size / 2)); d.v = [rnd(1), 1 + Math.random(), rnd(1)]; } }
+const mess = makeMess({ scene, sfx: k => sfx(k), wet: (x, z) => city.wet(...unwarp(x, z)) }), puff = mess.puff; // everything that breaks, spills and smokes, see crash.js
 
 const wind = (() => { // thin streaks rushing past when you ride fast
   const n = 22, g = new THREE.BufferGeometry(), a = new Float32Array(n * 6), list = Array.from({ length: n }, (_, i) => ({ q: i * 2.4, r: 2.6 + (i * 7 % 10) * .28, z: i * 1.31 % 16, l: 1 + i % 4 * .5 })); g.setAttribute('position', new THREE.BufferAttribute(a, 3));
@@ -103,7 +107,7 @@ const wind = (() => { // thin streaks rushing past when you ride fast
 })();
 
 /* ---------- Street life: autos drive around, goats wander, the rest stays put ---------- */
-let G = { mode: 'load', clock: 0, tilt: 0, x: 0, z: 0, h: 0, v: 0, y: 0 };
+let G = { mode: 'load', clock: 0, tilt: 0, x: 0, z: 0, h: 0, v: 0, y: 0, vy: 0, st: 0, pull: 0 };
 const START = (() => { const s = city.shopSpot('biryani'), f = [s.flat[0], s.flat[1] + 44], w = warp(...f); return { x: w[0], z: w[1], h: heading(...bendDir(...f, 0, -1)), flat: f }; })();
 const still = [], goats = [], autos = [], folk = [], nakas = [];
 const near = (o, d) => Math.abs(o.x - G.x) < d && Math.abs(o.z - G.z) < d;
@@ -164,7 +168,7 @@ function street(dt) {
     if (!o.a || Math.hypot(o.x - G.x, o.z - G.z) > 165) autoPlace(o, !!o.a); if (!o.a) continue;
     const fx = Math.sin(o.h), fz = -Math.cos(o.h), turning = o.s > P - 2 * L - 5; let want = turning ? 4.4 : 6.4;
     const watch = (x, z, reach) => { const dx = x - o.x, dz = z - o.z, a = dx * fx + dz * fz, b = Math.abs(dx * fz - dz * fx); if (a > 0 && a < reach && b < 1.75) want = Math.min(want, a < reach * .62 ? 0 : 2.4); };
-    if (G.mode != 'crash') watch(G.x, G.z, 9.5);
+    watch(G.x, G.z, 9.5); if (G.mode == 'crash') watch(G.mid.x, G.mid.z, 9.5); // they also stop for a crash
     if (o.brave > 0) o.brave -= dt; else for (const q of autos) if (q != o && q.a) watch(q.x, q.z, 7);
     for (const g of goats) if (g.live && near(g, 60)) watch(g.x, g.z, 6);
     o.jam = o.v < .4 && near(o, 8) && Math.abs(G.v) < 2.5 && !G.parked && !(G.hold > 0) ? (o.jam || 0) + dt : Math.max(0, (o.jam || 0) - dt * .7); // you and an auto block each other: after 4 seconds you can squeeze past
@@ -251,8 +255,8 @@ function toss(to) { const m = items[G.job.item]; scene.attach(m); fly = { m, fro
 /* ---------- Riding ---------- */
 const input = { steer: 0, gas: false, brake: false };
 function reset(at, job) { // stand the scooter up at a place { x, z, h }
-  G = { mode: 'ride', x: at.x, z: at.z, h: at.h, v: 0, y: 0, vy: 0, st: 0, tilt: 0, tv: 0, clock: G.clock || 0, shake: 0, honk: 0, warned: -9, scrape: -9, bodies: [], cause: '', job, hold: 0, parked: true, saved: false, wait: 0, cy: at.h, road: true, trip: 0 };
-  mount(); bits.forEach(b => b.visible = false); rig.visible = true; for (const o of autos) if (o.a && Math.hypot(o.x - G.x, o.z - G.z) < 16) autoPlace(o, true);
+  G = { mode: 'ride', x: at.x, z: at.z, h: at.h, v: 0, pull: 0, y: 0, vy: 0, st: 0, tilt: 0, tv: 0, clock: G.clock || 0, shake: 0, honk: 0, warned: -9, scrape: -9, bodies: [], cause: '', job, hold: 0, parked: true, saved: false, wait: 0, cy: at.h, road: true, trip: 0 };
+  mess.clear(crew); mount(); $('hud').classList.remove('bang'); $('boom').className = ''; rig.visible = true; for (const o of autos) if (o.a && Math.hypot(o.x - G.x, o.z - G.z) < 16) autoPlace(o, true);
   dress(); place(0); camReady = false; showCard();
 }
 function backOnRoad() { const f = unwarp(G.x, G.z), a = city.nearRoad(...f), d = a.up ? [0, 1] : [1, 0], b = bendDir(a.x, a.z, ...d), s = Math.abs(turnTo(G.h, heading(...b))) < Math.PI / 2 ? 1 : -1, l = [d[1] * s * LANE, -d[0] * s * LANE]; const w = warp(a.x + l[0], a.z + l[1]); return { x: w[0], z: w[1], h: heading(b[0] * s, b[1] * s) }; }
@@ -260,15 +264,18 @@ const kick = p => { if (carrying()) { const it = ITEMS[G.job.item]; p *= steady(
 const hurt = p => { const j = G.job; j.cond = Math.max(.05, j.cond - p * ITEMS[j.item].fragile); };
 function ride(dt) {
   G.clock += dt; G.honk -= dt; const j = G.job, load = carrying(); street(dt);
-  if (G.parked && (input.gas || input.brake || Math.abs(input.steer) > .2) && !(G.hold > 0)) { G.parked = false; }
+  if (G.parked && (input.gas || input.brake) && !(G.hold > 0)) G.parked = false; // only the gas sets off, steering never does
   if (load && !G.parked) { const was = j.t; j.t -= dt; if (was > 0 && j.t <= 0) { say('Late! Half pay'); sfx('creak'); } }
   if (G.wait > 0 && (G.wait -= dt) <= 0) newJob();
   // Speed. Holding the brake stops, then goes backwards.
   const f = unwarp(G.x, G.z), road = city.nearRoad(...f), onRoad = Math.max(Math.abs(road.x - f[0]), Math.abs(road.z - f[1])) < ROAD, dry = save.fuel <= 0, top = dry ? T.push : onRoad ? T.top + up('engine') * 1.1 : T.grass + up('tyres') * .7;
   if (!input.brake) G.rev = 0; else if (Math.abs(G.v) < .3) G.rev = (G.rev || 0) + dt;
-  const want = G.hold > 0 || G.busy || G.parked ? 0 : input.brake ? (G.rev > .3 ? -T.back : 0) : lerp(Math.min(T.cruise + up('engine') * .4, top), top, +input.gas);
-  const rate = want < G.v ? (G.hold > 0 || G.busy || input.brake ? T.brake + up('brakes') * 3 : T.coast) : (T.accel + up('engine')) * (G.v < 0 ? 2 : 1 - G.v / (T.top * 1.25));
-  if (G.y <= 0) G.v += clamp(want - G.v, -rate * dt, rate * dt);
+  const halt = G.hold > 0 || G.busy || G.parked, easy = Math.min(T.cruise + up('engine') * .4, top), glide = G.v < 0 || (G.v < 1.2 && !input.gas) ? 0 : Math.min(G.v, easy); // glide: where it settles with no gas
+  const want = halt ? 0 : input.brake ? (G.rev > .3 ? -T.back : 0) : input.gas ? Math.max(lerp(Math.min(T.slow, top), top, +input.gas), glide) : glide;
+  const pull = want > G.v ? (T.accel + up('engine')) * (G.v < 0 ? 2 : 1 - G.v / (T.top * 1.25)) : -(halt || input.brake ? T.brake + up('brakes') * 3 : G.v > top + .1 ? T.coast : T.roll + T.wind * Math.abs(G.v));
+  if (G.pull * pull < 0) G.pull = 0; // off the brake, the engine pulls at once, and the other way round
+  G.pull = ease(G.pull, pull, halt || input.brake ? T.bite : T.smooth, dt); // no jerk: the push builds up and fades
+  if (G.y <= 0) { const v = G.v + G.pull * dt; if ((v - want) * (G.v - want) <= 0) { G.v = want; G.pull = 0; } else G.v = v; }
   // Steering
   G.st = ease(G.st, input.steer, 9, dt);
   const grip = G.y > 0 ? .25 : 1, h0 = G.h, fast = Math.abs(G.v), crossing = onRoad && Math.min(...road.ends.map(n => Math.hypot(line(n / (N + 1) | 0) - f[0], line(n % (N + 1)) - f[1]))) < ROAD + 2;
@@ -294,7 +301,7 @@ function ride(dt) {
   // The stop circle
   const g = stopAt(); if (!g || G.busy || G.test) return; const d = Math.hypot(G.x - g.x, G.z - g.z);
   if (G.hold > 0) { G.hold -= dt; if (!G.passed && G.hold < .75) { G.passed = true; if (load) toss(inHand(person(j.who), j.item)); else toss(null); } if (G.hold <= 0) { G.passed = false; load ? delivered() : loaded(); } }
-  else if (d < T.ring && G.y <= 0) { if (fast < T.slow) { G.hold = 1.35; G.passed = false; } else if (G.clock - G.warned > 1.2) { G.warned = G.clock; say('Slow down!'); } }
+  else if (d < T.ring && G.y <= 0) { if (fast < T.enter) { G.hold = 1.35; G.passed = false; } else if (G.clock - G.warned > 1.2) { G.warned = G.clock; say('Slow down!'); } }
 }
 function solid(dt) { // walls, trees and water. Hard hits crash, soft ones slide along.
   const f = unwarp(G.x, G.z), fx = Math.sin(G.h), fz = -Math.cos(G.h), nose = unwarp(G.x + fx * .5, G.z + fz * .5);
@@ -354,7 +361,7 @@ function town(dt, fast) { // true when a talk has started
   if (G.chai > 0 && (G.chai -= dt) <= 0) say('Chai khatam');
   if (G.busy) { const b = G.busy; b.t -= dt; b.each?.(dt); if (b.t <= 0) { G.busy = null; G.parked = true; b.done(); } return false; }
   if (G.test) return testing(dt);
-  const p = G.hold > 0 || G.y > 0 ? null : places.find(q => Math.hypot(G.x - q.x, G.z - q.z) < 4.2), text = p && fast < T.slow ? DOOR[p.kind].offer() : ''; G.door = text ? p : null;
+  const p = G.hold > 0 || G.y > 0 ? null : places.find(q => Math.hypot(G.x - q.x, G.z - q.z) < 4.2), text = p && fast < T.enter ? DOOR[p.kind].offer() : ''; G.door = text ? p : null;
   if (p && p == G.detour && fast < 8.5) { G.detour = null; G.way = null; if (text) { enter(p); return G.mode != 'ride'; } }
   return police(dt, fast);
 }
@@ -418,35 +425,73 @@ function honk() {
   for (const o of [...goats, ...still]) { const dx = o.x - G.x, dz = o.z - G.z, d = Math.hypot(dx, dz); if (d < 28 && dx * fx + dz * fz > -2) { if (o.k == 'goat') o.scared = 2.4; if (o.k == 'cow' && d < 13 && !o.told && awake(o)) { o.told = 1; say("Cow doesn't care"); } } }
 }
 
-/* ---------- Crash: everything becomes a loose tumbling body ---------- */
+/* ---------- Crash: everything becomes a loose tumbling body. How the food breaks is in crash.js ---------- */
+const BOOM = { tip: 'धड़ाम!', wall: 'धाड़!', cow: 'मूऽऽ!', goat: 'मेंऽऽ!', auto: 'ठाँय!', cart: 'फचाक!', lake: 'छपाक!', naka: 'टनाटन!' }; // the big comic word
+const SHOW = 2.1, sat = [0, 0, 0, 0]; // seconds of crash before the end screen, and how far each friend sits up (0 to 1)
 function crash(cause) {
-  const load = carrying(), k = load ? G.job.item : null; G.mode = 'crash'; if (G.cop) copWait = G.clock + 40; G.cop = G.test = G.busy = G.jump = null; crew[3].m.visible = true; pusher.visible = false; under.visible = false; G.cause = cause; G.after = 0; G.lost = load; G.hold = 0; G.shake = calm ? 0 : 1.4; sfx('crash'); if (cause == 'lake') sfx('splash');
-  const f = [Math.sin(G.h), -Math.cos(G.h)], hard = cause == 'tip' ? .75 : cause == 'lake' ? .9 : .4, tip = Math.sign(G.tilt || 1), right = [-f[1], f[0]];
-  const loose = (m, up, spread, spin) => { scene.attach(m); const b = { m, half: m.half.clone(), v: new THREE.Vector3(f[0] * G.v * hard + rnd(spread), up, f[1] * G.v * hard + rnd(spread)), w: new THREE.Vector3(rnd(spin), rnd(spin), rnd(spin)), person: m.person }; G.bodies.push(b); return b; };
-  if (load) { const m = items[k], b = loose(m, cause == 'tip' ? 2.6 : 5.5, .8, 6), q = tip * (cause == 'tip' ? 2.6 : .8); b.v.x += right[0] * q; b.v.z += right[1] * q; if (cause != 'tip') b.v.addScaledVector(new THREE.Vector3(f[0], 0, f[1]), G.v * .5); }
-  loose(scooter, 1.8, 1, 3); crew.forEach(c => loose(c.m, 4 + Math.random() * 3, 2.8, 8));
-  if (load) { const p = items[k].position; bits.forEach((b, i) => { b.visible = true; b.material.color.set(ITEMS[k].bits[i % 4]); b.position.copy(p); G.bodies.push({ m: b, half: b.half, v: new THREE.Vector3(f[0] * G.v * .5 + rnd(4), 2 + Math.random() * 5, f[1] * G.v * .5 + rnd(4)), w: new THREE.Vector3(rnd(9), rnd(9), rnd(9)) }); }); }
-  puff(G.x, .5, G.z, 14, 1.5, cause == 'lake' ? '#dff6ff' : undefined); buzz(120); arrow.visible = false;
+  const load = carrying(), k = load ? G.job.item : null; G.mode = 'crash'; if (G.cop) copWait = G.clock + 40; G.cop = G.test = G.busy = G.jump = null; crew[3].m.visible = true; pusher.visible = false; under.visible = false; G.cause = cause; G.after = 0; G.lost = load; G.hold = 0; G.shake = calm ? 0 : 1.5; sfx('crash'); if (cause == 'lake') sfx('splash');
+  $('hud').classList.add('bang'); $('msg').classList.remove('on'); $('word').textContent = BOOM[cause] || BOOM.tip; $('boom').className = 'on'; sat.fill(0);
+  const f = [Math.sin(G.h), -Math.cos(G.h)], tip = Math.sign(G.tilt || 1), right = [-f[1], f[0]], hard = cause == 'tip' ? .62 : cause == 'lake' ? .8 : .28, side = cause == 'tip' ? tip * 1.5 : 0, go = [f[0] * G.v * hard + right[0] * side, f[1] * G.v * hard + right[1] * side];
+  const loose = (m, up, spread, spin, more) => { scene.attach(m); const b = { m, half: m.half?.clone(), v: new THREE.Vector3(go[0] + rnd(spread), up, go[1] + rnd(spread)), w: new THREE.Vector3(rnd(spin), rnd(spin), rnd(spin)), person: m.person, ...more }; G.bodies.push(b); return b; };
+  G.mid = V().set(G.x, 0, G.z); G.turn = tip; G.wide = 1.6; const at = k ? cargo.localToWorld(V().set(0, items[k].half.y, 0)) : cargo.getWorldPosition(V());
+  crew.forEach((c, i) => { const b = loose(c.m, 3.6 + i * .5 + Math.random() * 1.6, 1.5, 7, { who: i, up: 1 + i * .11 + Math.random() * .1 }); b.w.addScaledVector(AX[0].clone().set(right[0], 0, right[1]), -5); });
+  const front = scooter.loose(), s = loose(scooter, 1.6, .5, 1.5, { lie: true, heavy: true }); s.w.set(f[0], 0, f[1]).multiplyScalar(tip * 3.6); s.v.multiplyScalar(1.05);
+  if (k) items[k].visible = false; const thrown = [go[0] * .8 + right[0] * tip * .9, go[1] * .8 + right[1] * tip * .9];
+  mess.begin(k, at, thrown, (m, half, up) => { const b = loose(m, up, 1.5, 9, { half, food: true }); b.v.x = thrown[0] + rnd(1.5); b.v.z = thrown[1] + rnd(1.5); });
+  { const m = front; scene.attach(m); const out = -tip * .5; G.bodies.push({ m, half: m.half, v: new THREE.Vector3(f[0] * 5 + right[0] * out, 2.6, f[1] * 5 + right[1] * out), w: V(), roll: 0 }); }
+  mess.puff(G.x, .5, G.z, 13, .95, cause == 'lake' ? '#dff6ff' : undefined); mess.puff(G.x + f[0], .3, G.z + f[1], 5, .8, cause == 'lake' ? '#ffffff' : '#fff0d0'); buzz(120); arrow.visible = false;
 }
-const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], UP = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion(), tv3 = new THREE.Vector3();
+const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], UP = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion(), tv3 = new THREE.Vector3(), store3 = new THREE.Vector3(), te = new THREE.Euler();
+const crashTurn = () => (G.cy ?? G.h) + G.turn * .5 + G.after * .1; // which way the crash camera looks
 function tumble(dt) {
-  G.after += dt; street(dt);
+  G.after += dt; street(dt); const people = G.bodies.filter(b => b.person), blocks = G.after < SHOW + 1 ? [...still, ...autos, ...goats].filter(o => SHAPE[o.k] && o.m.visible && Math.hypot(o.x - G.mid.x, o.z - G.mid.z) < 9).flatMap(circles) : [];
+  G.mid.set(0, 0, 0); for (const b of people) G.mid.addScaledVector(b.m.position, 1 / people.length);
   for (const b of G.bodies) {
-    const p = b.m.position; b.v.y -= 15 * dt; p.addScaledVector(b.v, dt);
-    const w = b.w.length(); if (w > .01) b.m.quaternion.premultiply(tq.setFromAxisAngle(tv3.copy(b.w).divideScalar(w), w * dt));
-    let best = 0, dot = -1, reach = 0, sgn = 1; const f = unwarp(p.x, p.z), wet = city.wet(...f), base = wet ? -.55 : 0;
-    AX.forEach((ax, i) => { const y = tv3.copy(ax).applyQuaternion(b.m.quaternion).y, e = b.half.getComponent(i); reach += Math.abs(y) * e; const q = b.person && i == 1 ? 0 : Math.abs(y); if (q > dot) { dot = q; best = i; sgn = Math.sign(y) || 1; } });
-    if (p.y < base + reach) {
-      if (wet) { if (!b.wet && b.half.y > .15) { b.wet = 1; puff(p.x, 0, p.z, 3, 1, '#dff6ff'); sfx('splash'); } b.v.y = ease(b.v.y, (base + reach - p.y) * 5 + Math.sin(G.after * 3 + p.x) * .2, 8, dt); b.v.x *= .96; b.v.z *= .96; b.w.multiplyScalar(.95); }
-      else { p.y = reach; if (b.v.y < -2.5 && b.half.y > .2) puff(p.x, .1, p.z, 2, .6), sfx('bump'); b.v.y = b.v.y < -1 ? -b.v.y * .36 : 0; b.v.x *= .8; b.v.z *= .8; b.w.multiplyScalar(.72); }
-      if (b.w.length() < 3) { tv3.copy(AX[best]).multiplyScalar(sgn).applyQuaternion(b.m.quaternion); tq.setFromUnitVectors(tv3, UP); const full = tq.clone().multiply(b.m.quaternion); b.m.quaternion.slerp(full, 1 - Math.exp(-9 * dt)); }
+    const p = b.m.position, f = unwarp(p.x, p.z), wet = city.wet(...f), base = wet ? -.55 : 0;
+    if (b.person || b.heavy || b.food) { // stay together, so that everybody fits in the picture
+      const dx = G.mid.x - p.x, dz = G.mid.z - p.z, d = Math.hypot(dx, dz), far = b.heavy ? 2 : 1.3; if (d > far) { const k = Math.min(9, (d - far) * 6) * dt / d; b.v.x += dx * k; b.v.z += dz * k; }
     }
-    const t = city.touch(f[0], f[1], Math.max(.35, b.half.x + .2), .2);
-    if (t) { const n = city.bendNormal(...f, t[0], t[1]), q = b.v.x * n[0] + b.v.z * n[1]; [p.x, p.z] = warp(f[0] + t[0] * t[2], f[1] + t[1] * t[2]); if (q < 0) { b.v.x -= n[0] * q * 1.4; b.v.z -= n[1] * q * 1.4; } }
-    if (b.person) b.m.arms.forEach((a, i) => a.rotation.x = p.y > .5 && b.v.length() > 1.5 ? Math.PI + Math.sin(G.after * 22 + i * 2) * .9 : ease(a.rotation.x, 2.6 + i * .5, 4, dt));
+    if (b.person) for (const q of G.bodies) if (q != b && (q.person || q.heavy) && Math.abs(p.y - q.m.position.y) < 1) { // nobody sits inside somebody else, or inside the scooter
+      if (q.heavy) store3.set(0, 0, 1).applyQuaternion(q.m.quaternion); const along = q.heavy ? clamp((p.x - q.m.position.x) * store3.x + (p.z - q.m.position.z) * store3.z, -1.1, 1.3) : 0;
+      const dx = p.x - q.m.position.x - store3.x * along, dz = p.z - q.m.position.z - store3.z * along, d = Math.hypot(dx, dz) || .01, want = q.heavy ? .95 : 1; if (d < want) { const k = Math.min(1, 7 * dt) * (want - d) / d; p.x += dx * k; p.z += dz * k; }
+    }
+    for (const [x, z, r] of b.half.y > .15 ? blocks : []) { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || .01, want = r + .3; if (d < want && p.y < 1.3) { p.x = x + dx / d * want; p.z = z + dz / d * want; const q = (b.v.x * dx + b.v.z * dz) / d; if (q < 0) { b.v.x -= dx / d * q * 1.3; b.v.z -= dz / d * q * 1.3; } } }
+    if (b.person && (b.sit || (G.after > b.up && (p.y < b.half.y + .35 || wet) && (Math.hypot(b.v.x, b.v.z) < 2.2 || G.after > b.up + .5)))) sitUp(b, p, base, dt);
+    else if (b.roll !== undefined && !wet) rollOn(b, p, dt);
+    else fall(b, p, base, wet, dt);
+    const g = unwarp(p.x, p.z), t = city.touch(g[0], g[1], Math.max(.35, Math.min(b.half.x, .4) + .2), .2);
+    if (t) { const n = city.bendNormal(...g, t[0], t[1]), q = b.v.x * n[0] + b.v.z * n[1]; [p.x, p.z] = warp(g[0] + t[0] * t[2], g[1] + t[1] * t[2]); if (q < 0) { b.v.x -= n[0] * q * 1.4; b.v.z -= n[1] * q * 1.4; } }
+    if (b.person && !b.m.mesh) b.m.arms.forEach((a, i) => a.rotation.x = p.y > .5 && b.v.length() > 1.5 ? Math.PI + Math.sin(G.after * 22 + i * 2) * .9 : ease(a.rotation.x, 2.6 + i * .5, 4, dt));
   }
-  if (G.lost ? G.after > 1.9 && !G.shown : G.after > 2.3) { if (G.lost) finish(); else { const at = backOnRoad(), j = G.job; reset(at, j); if (j?.phase == 'done') G.wait = 1; say(any(['Chalo, chalo!', 'Up, up, up!', 'Nobody saw that'])); } }
+  G.wide = Math.max(...people.map(b => Math.hypot(b.m.position.x - G.mid.x, b.m.position.z - G.mid.z)));
+  mess.step(dt, crew, sat);
+  if (G.lost ? G.after > SHOW && !G.shown : G.after > SHOW + .3) { if (G.lost) finish(); else { const at = backOnRoad(), j = G.job; reset(at, j); if (j?.phase == 'done') G.wait = 1; say(any(['Chalo, chalo!', 'Up, up, up!', 'Nobody saw that'])); } }
 }
+function sitUp(b, p, base, dt) { // sits up with a small hop and turns to the camera
+  if (!b.sit) { b.from = b.m.quaternion.clone(); b.y0 = p.y; b.sit = 0; b.face = rnd(.35); }
+  b.sit = Math.min(1, b.sit + dt * 3); sat[b.who] = b.sit; const t = b.sit, e = t * t * (3 - 2 * t), high = b.m.sit || b.half.y * .8, a = crashTurn() + Math.PI + b.face + turnTo(crashTurn() + Math.PI, heading(G.mid.x - p.x, G.mid.z - p.z)) * .12;
+  b.m.quaternion.copy(b.from).slerp(tq.setFromEuler(te.set(0, -a, 0)), e); p.y = lerp(b.y0, base + high, e) + Math.sin(t * Math.PI) * .22 + (base ? Math.sin(G.after * 3 + p.x) * .06 : 0);
+  b.v.x = ease(b.v.x, 0, 7, dt); b.v.z = ease(b.v.z, 0, 7, dt); b.v.y = 0; p.x += b.v.x * dt; p.z += b.v.z * dt; b.w.set(0, 0, 0);
+}
+function rollOn(b, p, dt) { // the front wheel runs away by itself, wobbles and falls over
+  b.v.y -= 15 * dt; p.addScaledVector(b.v, dt); if (p.y < b.half.y) { p.y = b.half.y; b.v.y = b.v.y < -1.5 ? -b.v.y * .45 : 0; } const v = Math.hypot(b.v.x, b.v.z), k = 1 - .55 * dt; b.v.x *= k; b.v.z *= k; b.roll += v / b.half.y * dt;
+  const lean = Math.sin(G.after * 9) * clamp(1.1 - v * .22, 0, .5); b.m.quaternion.setFromEuler(te.set(-b.roll, -heading(b.v.x, b.v.z), lean, 'YZX')); te.order = 'XYZ'; if (v < 1.5) { b.roll = undefined; b.w.set(b.v.z, 0, -b.v.x).multiplyScalar(1.5); }
+}
+function fall(b, p, base, wet, dt) {
+  b.v.y -= 15 * dt; p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > .01) b.m.quaternion.premultiply(tq.setFromAxisAngle(tv3.copy(b.w).divideScalar(w), w * dt));
+  let best = 0, dot = -1, reach = 0, sgn = 1;
+  AX.forEach((ax, i) => { const y = tv3.copy(ax).applyQuaternion(b.m.quaternion).y, e = b.half.getComponent(i); reach += Math.abs(y) * e; const q = (b.person && i == 1) || (b.lie && i) ? 0 : Math.abs(y); if (q > dot) { dot = q; best = i; sgn = Math.sign(y) || 1; } });
+  if (p.y >= base + reach) return;
+  if (wet) { if (!b.wet && b.half.y > .15) { b.wet = 1; puff(p.x, 0, p.z, 3, 1, '#dff6ff'); sfx('splash'); } b.v.y = ease(b.v.y, (base + reach - p.y) * 5 + Math.sin(G.after * 3 + p.x) * .2, 8, dt); b.v.x *= .96; b.v.z *= .96; b.w.multiplyScalar(.95); }
+  else {
+    p.y = reach; const hit = b.v.y < -2.5; if (hit && b.half.y > .2) { puff(p.x, .1, p.z, b.person || b.heavy ? 3 : 1, b.person || b.heavy ? .55 : .3); sfx('bump'); if (b.person) b.m.squash = .8; if (b.heavy) G.shake = Math.max(G.shake, calm ? 0 : .5); } if (hit && b.food) mess.pool(p.x, p.z);
+    b.v.y = b.v.y < -1 ? -b.v.y * (b.heavy ? .22 : .36) : 0; const drag = b.heavy ? .95 : .86; b.v.x *= drag; b.v.z *= drag; b.w.multiplyScalar(.78);
+    if (b.heavy && G.after < 1 && Math.hypot(b.v.x, b.v.z) > 1.4 && (b.spark = (b.spark || 0) + dt) > .03) { b.spark = 0; mess.sparks(store3.set(p.x, .08, p.z), b.v, 3); }
+  }
+  if (b.w.length() < 3) { tv3.copy(AX[best]).multiplyScalar(sgn).applyQuaternion(b.m.quaternion); tq.setFromUnitVectors(tv3, UP); const full = tq.clone().multiply(b.m.quaternion); b.m.quaternion.slerp(full, 1 - Math.exp(-9 * dt)); }
+}
+// Seen enough? A tap goes straight to the end screen
+addEventListener('pointerdown', () => { if (G.mode == 'crash' && G.lost && !G.shown && G.after > .7) finish(); });
 
 /* ---------- Drawing the current state ---------- */
 let camReady = false; const cam = { p: V(), l: V() }, look = { yaw: 0, pitch: 0, held: false };
@@ -454,7 +499,7 @@ const HANDS = V(); let dustT = 0;
 function place(dt) {
   if (G.mode != 'crash') {
     rig.position.set(G.x, G.y + (G.y > 0 ? 0 : Math.abs(Math.sin(G.clock * 17)) * .014 * Math.min(Math.abs(G.v), 6) / 6), G.z); rig.rotation.y = -G.h;
-    bike.rotation.z = -G.st * .19 * Math.min(1, Math.abs(G.v) / 7); bike.rotation.x = clamp(G.vy * .05, -.2, .3);
+    bike.rotation.z = -G.st * .19 * Math.min(1, Math.abs(G.v) / 7); bike.rotation.x = clamp(G.vy * .05, -.2, .3) + clamp(G.pull * .0045, -.06, .03) * Math.min(1, Math.abs(G.v) / 3); // the nose lifts with the gas and dips with the brake
     cargo.rotation.z = -G.tilt - bike.rotation.z; // the lean on screen is exactly the lean that makes it fall
     crew.forEach((c, i) => {
       c.m.rotation.z = clamp(G.tilt * (.2 + i * .13), -.5, .5); c.m.position.y = c.at[1] + (G.y > 0 ? .1 + i * .06 : Math.sin(G.clock * 15 + i) * .008 * Math.min(1, Math.abs(G.v) / 3));
@@ -462,15 +507,16 @@ function place(dt) {
     });
     crew[1].m.arms.forEach((a, j) => a.rotation.x = a.rest + (j ? -1 : 1) * G.st * .3);
   }
+  scooter.live(dt || .016, G.mode == 'crash' ? { speed: Math.max(0, 9 - G.after * 5), steer: Math.sin(G.after * 9) * Math.exp(-G.after * 2), pull: 0 } : { speed: G.v, steer: G.st, brakes: G.mode == 'ride' && (input.brake || G.hold > 0), pull: G.pull || 0, side: G.st * Math.min(Math.abs(G.v), 8) * 1.2 });
   act(dt || .016); const push = save.fuel <= 0 && G.mode == 'ride' && !G.busy; crew[3].m.visible = !push; pusher.visible = push;
   if (push) { const w = Math.min(1, Math.abs(G.v) / 3), s = Math.sin(G.clock * 11); pusher.position.set(G.x - Math.sin(G.h) * 2.15, .9 + Math.abs(s) * .07 * w, G.z + Math.cos(G.h) * 2.15); pusher.rotation.set(-.28 * w, -G.h, s * .06 * w, 'YXZ'); if (pusher.mesh) { pusher.position.set(G.x - Math.sin(G.h) * 2.3, .94 + Math.abs(s) * .03 * w, G.z + Math.cos(G.h) * 2.3); pusher.rotation.x = 0; shove(pusher, G.clock, w); } else pusher.arms.forEach(a => a.rotation.x = 1.5); }
-  const show = (o, on) => { o.m.visible = on && near(o, 125); return o.m.visible; };
+  const show = (o, on) => { o.m.visible = on && near(o, 105); return o.m.visible; };
   for (const o of still) if (show(o, awake(o)) && o.k == 'cow') o.m.rotation.z = Math.sin(G.clock * 1.4 + o.x) * .015;
   for (const g of goats) if (show(g, g.live)) { g.m.position.set(g.x, g.moving ? Math.abs(Math.sin(G.clock * (g.scared > 0 ? 18 : 11) + g.z)) * .1 : 0, g.z); const d = g.go || 1, q = heading(...bendDir(...g.base, g.up ? d : 0, g.up ? 0 : d)); g.h = q + Math.PI / 2; g.m.rotation.y = -g.h; }
   for (const o of autos) if (show(o, !!o.a)) { o.m.position.set(o.x, Math.abs(Math.sin(G.clock * 13 + o.i)) * .015, o.z); o.m.rotation.y = -o.h; }
   for (const p of folk) if (show(p, true)) { p.m.position.set(p.x, (p.base || 0) + Math.sin(p.jump * Math.PI) * .7, p.z); if (p.k == 'cop') p.m.arms.forEach((a, i) => a.rotation.x = chat && p.talk ? (i ? 1.2 + Math.sin(performance.now() / 260) * .35 : .3) : G.cop && near(p, 30) ? (i ? 2.9 + Math.sin(G.clock * 12) * .3 : 1.5) : .2); if (near(p, 14)) p.h += turnTo(p.h, heading(G.x - p.x, G.z - p.z)) * .08; p.m.rotation.y = -p.h; }
-  for (const d of dust) if (d.life > 0) { d.life -= dt * 1.7; d.position.x += d.v[0] * dt; d.position.y += d.v[1] * dt; d.position.z += d.v[2] * dt; d.scale.setScalar(d.size * (1.5 - d.life)); d.material.opacity = clamp(d.life, 0, 1) * .8; d.visible = d.life > 0; }
-  wind.blow(dt); if (G.mode == 'ride' && G.y <= 0 && (dustT -= dt) < 0 && (G.road === false ? G.v > 5 : input.brake && G.v > 7)) { dustT = .1; puff(G.x - Math.sin(G.h), .1, G.z + Math.cos(G.h), 1, G.road ? .35 : .55, G.road ? '#cfc6c0' : undefined); }
+  mess.draw(dt, crew, sat, camera.position);
+  wind.blow(dt); if (G.mode == 'ride' && G.y <= 0 && (dustT -= dt) < 0 && (G.road === false ? G.v > 5 : input.brake && G.v > 7)) { dustT = .06; puff(G.x - Math.sin(G.h), .08, G.z + Math.cos(G.h), 2, G.road ? .2 : .42, G.road ? '#b9aea9' : undefined); }
   // People at the shop and the door, the glowing circle, and the arrow above the scooter
   const j = G.job, g = goal(), time = performance.now() / 1000;
   if (j) {
@@ -510,14 +556,16 @@ function shoot(dt) {
   // Start screen: on a phone the friends stand between the title and the card
   if (G.mode == 'menu' || faces()) { const a = G.h + Math.PI + .55 + Math.sin(G.clock * .35) * .4, r = tall ? 6.4 : 6.2; want.set(G.x - Math.sin(a) * r, tall ? 1.9 : 2.3, G.z + Math.cos(a) * r); see.set(G.x, tall ? -.35 : 1.2, G.z); if (faces()) { const t = performance.now() / 1000, q = G.h + ($garage() ? -2.05 + Math.sin(t * .4) * .65 : -2.5 + Math.sin(t * .3) * .12), d = tall ? 6.6 : 5.6; want.set(G.x - Math.sin(q) * d, 2.1, G.z + Math.cos(q) * d); see.set(G.x, .95, G.z); if (G.mode != 'menu') clearView(want, G.x, G.z); } }
   else if (G.mode == 'crash') {
-    const f = V(), n = Math.min(G.bodies.length, G.lost ? 6 : 5); for (const b of G.bodies.slice(0, n)) f.addScaledVector(b.m.position, 1 / n);
-    const a = (G.cy ?? G.h) + .35 + G.after * .1, r = tall ? 9.8 : 7.8; want.set(f.x - Math.sin(a) * r, 5.2, f.z + Math.cos(a) * r); see.set(f.x, tall ? -1.6 : -.4, f.z); clearView(want, f.x, f.z);
+    // low and close, all four in the picture, turning slowly. On a phone the friends stay above the end card
+    const f = cam.mid ||= G.mid.clone(); f.lerp(G.mid, 1 - Math.exp(-7 * dt)); cam.wide = ease(cam.wide || 1.6, clamp(G.wide, .9, 2), 3, dt);
+    const a = crashTurn(), r = (cam.wide + (tall ? .5 : 1.4)) / Math.tan(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(camera.aspect, 1))); want.set(f.x - Math.sin(a) * r, 1.1 + r * .3, f.z + Math.cos(a) * r); cam.drop = ease(cam.drop || 0, G.shown ? 1 : 0, 4, dt); see.set(f.x, tall ? .35 - r * (.06 + .2 * cam.drop) : .1, f.z); if (!tall) { see.x += Math.cos(a) * r * .24 * cam.drop; see.z += Math.sin(a) * r * .24 * cam.drop; } // make room for the end card: below on a tall screen, at the right on a wide one
+    clearView(want, f.x, f.z);
   } else {
     G.cy += turnTo(G.cy, G.h + G.st * .12) * (1 - Math.exp(-(G.v < 0 ? 2 : 4.2) * dt));
     const a = G.cy + look.yaw, v = Math.max(0, G.v), back = (tall ? 7 : 6.2) + v * .07, up = (tall ? 4.5 : 3.7) + look.pitch * 5;
     want.set(G.x - Math.sin(a) * back, up + G.y * .3, G.z + Math.cos(a) * back); see.set(G.x + Math.sin(a) * 6.5, (tall ? .55 : 1.05) - look.pitch, G.z - Math.cos(a) * 6.5); clearView(want, G.x, G.z);
   }
-  const k = G.mode == 'ride' ? 11 : 3.2;
+  if (G.mode != 'crash') cam.mid = cam.wide = cam.drop = null; const k = G.mode == 'ride' ? 11 : G.mode == 'crash' ? 4.2 : 3.2;
   if (!camReady) { cam.p.copy(want); cam.l.copy(see); camReady = true; } else { cam.p.lerp(want, 1 - Math.exp(-k * dt)); cam.l.lerp(see, 1 - Math.exp(-k * dt)); }
   if (G.mode != 'menu') [cam.p.x, cam.p.z] = outOfWall(cam.p.x, cam.p.z, 1.3); // awnings and balconies stick out about a metre
   camera.position.copy(cam.p); G.shake = Math.max(0, (G.shake || 0) - dt * 2.4);
@@ -539,7 +587,7 @@ function audioOn() {
 }
 function tone(type, f0, f1, dur, vol, at = 0) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
 function noise(dur, vol, freq) { const n = ac.sampleRate * dur | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); f.frequency.value = freq; g.gain.value = vol; s.buffer = b; s.connect(f).connect(g).connect(ac.destination); s.start(); }
-let lastBump = 0;
+let lastBump = 0, lastSplat = 0;
 function sfx(k) {
   if (!ac || muted || EK.manual) return;
   if (k == 'horn' && save.horn == 'truck') { for (const [t, d] of [[0, .22], [.28, .5]]) for (const f of [233, 294, 349]) tone('sawtooth', f, f * .98, d, .06, t); return; }
@@ -557,6 +605,13 @@ function sfx(k) {
   if (k == 'creak') tone('sawtooth', 210, 330, .3, .05);
   if (k == 'moo') tone('sawtooth', 150, 95, .7, .08);
   if (k == 'splash') noise(.9, .5, 1100);
+  if (k == 'splat' && ac.currentTime - lastSplat > .07) { lastSplat = ac.currentTime; noise(.16, .5, 700); tone('sine', 320, 70, .12, .16); }
+  if (k == 'flop') { noise(.07, .3, 1500); tone('sine', 420, 180, .08, .12); }
+  if (k == 'bonk') { tone('triangle', 520, 260, .22, .3); tone('sine', 1040, 700, .3, .12); }
+  if (k == 'clay') { noise(.25, .45, 1800); tone('triangle', 340, 150, .2, .25); }
+  if (k == 'card') for (const t of [0, .09, .2]) tone('sine', 170, 80, .08, .22, t);
+  if (k == 'steel') [0, .11, .19, .34, .42].forEach((t, i) => { tone('triangle', 1250 + i * 170, 1180 + i * 170, .4, .1, t); tone('square', 2700 - i * 130, 2600, .1, .02, t); });
+  if (k == 'glass') { noise(.3, .3, 5200); [2300, 3100, 2700, 3700].forEach((f, i) => tone('sine', f, f * .97, .3, .07, i * .06)); }
   if (k == 'crash') { noise(.7, .8, 2400); tone('sine', 190, 35, .5, .6); [1900, 2600, 3300].forEach((f, i) => tone('triangle', f, f * .8, .35, .07, .08 + i * .09)); }
   if (k == 'bump' && ac.currentTime - lastBump > .09) { lastBump = ac.currentTime; tone('sine', 120, 45, .14, .22); }
   if (k == 'order') [880, 1175].forEach((f, i) => tone('triangle', f, f, .16, .14, i * .11));
@@ -580,7 +635,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; readKeys(); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; readKeys(); });
 /* The stick goes both ways: left and right steers, up is gas, down is brake. A small push does a little, a full push does everything.
-   It jumps to wherever your thumb lands, and follows if the thumb slides too far. */
+   It jumps to wherever your thumb lands, and follows sideways if the thumb slides too far. It never follows up or down:
+   if it did, easing the thumb back from full gas would land below the middle and slam the brake. */
 const pad = $('pad'), stick = $('stick'), REACH = 42; let padY = 0, home = null;
 const setPad = (x, y = 0) => { // -1 to 1
   const free = (v, dead) => Math.sign(v) * clamp((Math.abs(v) - dead) / (1 - dead), 0, 1); padSteer = Math.sign(x) * Math.abs(free(x, .1)) ** 1.3; padGas = clamp((-y - .28) / .6, 0, 1); padBrake = y > .5 && y > Math.abs(x) * .8;
@@ -591,7 +647,7 @@ pad.addEventListener('pointerdown', e => {
   if (padId !== null) return; padId = e.pointerId; stick.style.transform = ''; const r = stick.getBoundingClientRect(), m = r.width / 2; home = [r.left + m, r.top + m];
   padX = Math.max(m + 4, e.clientX); padY = Math.min(innerHeight - m - 4, e.clientY); try { pad.setPointerCapture(padId); } catch {} moveStick(); padTo(e); e.preventDefault();
 });
-const padTo = e => { let x = e.clientX - padX, y = e.clientY - padY; const l = Math.hypot(x, y); if (l > REACH) { const k = 1 - REACH / l; if (l > REACH * 1.5) { padX += x * (1 - REACH * 1.5 / l); padY += y * (1 - REACH * 1.5 / l); moveStick(); } x -= x * k; y -= y * k; } setPad(x / REACH, y / REACH); };
+const padTo = e => { let x = e.clientX - padX, y = e.clientY - padY; const l = Math.hypot(x, y); if (l > REACH) { const k = 1 - REACH / l; if (l > REACH * 1.5) { padX += x * (1 - REACH * 1.5 / l); moveStick(); } x -= x * k; y -= y * k; } setPad(x / REACH, y / REACH); };
 pad.addEventListener('pointermove', e => { if (e.pointerId === padId) padTo(e); });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, e => { if (e.pointerId === padId) { padId = null; moveStick(); setPad(0); } });
 for (const id of ['gas', 'brake', 'horn']) {
@@ -667,11 +723,12 @@ const WHY = {
   auto: ['Auto-matic', ['The auto driver says it was your mistake.', 'Raju and the auto both had right of way.']],
   cart: ['Fruit salad', ['You owe one fruit seller an apology.', 'Chotu was looking at the mangoes.']],
   wall: ['Hello, wall', ['Raju parked inside the wall.', 'Pinky wanted to go shopping anyway.']],
+  naka: ['Naka bandi', ['The barricade did not move. It never does.', 'Raju thought it was a finishing line.']],
   lake: ['Swimming class', ['Only Chotu can swim.', 'The scooter is now a boat. A bad boat.']],
 };
 function finish() {
   G.shown = true; const j = G.job, w = WHY[G.cause]; $('etitle').textContent = w[0]; $('ewhy').textContent = (w[1] ? any(w[1]) + ' ' : '') + ITEMS[j.item].fell;
-  $('erank').textContent = rank(); $('edone').textContent = today.done; $('ecash').textContent = '₹' + today.cash; $('etotal').textContent = '₹' + save.cash; pic('epic', j.item); keepSave(); $('hud').hidden = true; $('end').hidden = false;
+  $('erank').textContent = rank(); $('edone').textContent = today.done; $('ecash').textContent = '₹' + today.cash; $('etotal').textContent = '₹' + save.cash; pic('epic', j.item); keepSave(); $('hud').hidden = true; $('end').hidden = false; $('end').classList.add('new'); setTimeout(() => $('end').classList.remove('new'), 350); // a late tap must not press a button by mistake
 }
 /* The garage: opens at Raju Garage, from the start screen and after a crash */
 let bay = null, tab = 'up'; const $garage = () => !!bay, faces = () => !!bay || !!chat; // bay: where it was opened from. faces: the camera looks at the four from the front
@@ -707,7 +764,7 @@ const el = { bar: $('bar').firstElementChild };
 function put1(id, v) { if (el[id] !== v) { el[id] = v; $(id).textContent = v; } }
 let stood = 0; const touchy = matchMedia('(pointer: coarse)').matches;
 function hudDraw() {
-  const wait = G.mode == 'ride' && G.parked && !(G.hold > 0) && G.job && G.job.phase != 'done'; $('gas').classList.toggle('nudge', wait); // standing still: show how to set off
+  const wait = G.mode == 'ride' && Math.abs(G.v) < .3 && !input.gas && !input.brake && !G.busy && !(G.hold > 0) && G.job && G.job.phase != 'done'; $('gas').classList.toggle('nudge', wait); // standing still: show how to set off
   if (!wait) stood = G.clock; else if (G.clock - stood > 3) { stood = G.clock - .5; say(touchy ? 'Push the stick up' : 'Up arrow to go'); }
   put1('cash', '₹' + save.cash); const kmh = Math.round(Math.abs(G.v) * 3.6); put1('kmh', kmh); $('kmh').classList.toggle('fast', T.police && save.done >= 2 && G.v > T.limit); const f = save.fuel.toFixed(2); if (el.f !== f) { el.f = f; $('fuel').style.setProperty('--f', f); $('fuel').classList.toggle('low', f <= .25); }
   const c = G.cop, door = G.door && DOOR[G.door.kind].offer(); $('do').hidden = !door || !!c; if (door) put1('do', door); $('cop').hidden = !c; if (c) put1('cop', c.run ? `Get away! ${Math.ceil(c.t)}` : `Police! Brake and stop: ${Math.ceil(c.t)}`);
@@ -730,7 +787,7 @@ function frame(now) {
   if (!EK.manual) requestAnimationFrame(frame);
   if (!EK.manual && !stopped) keepSmooth(now - prev); const dt = Math.min(.05, (now - prev) / 1000 || 0); prev = now;
   if (stopped || G.mode == 'load') return;
-  acc += dt * (G.mode == 'crash' && G.after < .45 && !calm ? .35 : 1); while (acc >= STEP) { step(); acc -= STEP; }
+  acc += dt * (G.mode == 'crash' && G.after < .5 && !calm ? .4 : 1); while (acc >= STEP) { step(); acc -= STEP; }
   if (G.mode == 'ride' || G.mode == 'crash') day += dt;
   place(dt); shoot(dt); light(); if (G.mode == 'ride') { hudDraw(); if (tick++ % 2 == 0) drawMini(); } hum();
   renderer.render(scene, camera);
@@ -750,7 +807,7 @@ function takeThumbs() { // little pictures of the food for the cards and the map
   renderer.setPixelRatio(r); size();
 }
 // Handle for automated tests and for Claude Code: EK.G is the live state, EK.step() advances 1/60 s.
-const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; }, places, nearest, enter, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
+const EK = window.EK = { T, ITEMS, SHOPS, CUSTOMERS, city, input, step, frame, start, again, other, skip, honk, newJob, reset, loaded, goal, price, renderer, scene, camera, still, goats, autos, folk, crew, smooth, keepSmooth, items, meet, awake, look, bigMap, thumbs, get save() { return save; }, set save(v) { save = tidy(v); copWait = 0; }, places, nearest, enter, answer, openGarage, closeGarage, headTo, cops, nakas, FRESH, get chat() { return chat; }, get today() { return today; }, get turn() { return turn; }, set turn(v) { turn = v; }, crashNow: c => crash(c), get G() { return G; }, get day() { return day; }, set day(v) { day = v; }, sky, manual: false };
 (async () => { // build the city in small pieces so the page never freezes
   const b = $('play'); let t = performance.now(); for (const p of city.build()) if (performance.now() - t > 40) { b.textContent = `Building the city ${Math.round(p * 100)}%`; await new Promise(r => setTimeout(r)); t = performance.now(); }
   callFolk(); sky.lamps(city.LAMPS); birds = makeBirds(scene, ...city.airways()); picture = city.mapPicture(); takeThumbs(); Promise.all(Object.values(thumbs).map(i => i.decode().catch(() => {}))).then(() => { drawAtlas($('peek'), true); $('seemap').disabled = false; });

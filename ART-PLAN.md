@@ -9,10 +9,11 @@ Finish one step, let the owner play it, then go on.
    - Four distinct silhouettes: small, helmeted, long plait, big.
    - Faces for calm, worried, screaming, dazed. Switch on load lean, jumps and crash.
    - Loose clothes, hair and dupatta that move with speed.
-2. **Crash**
+2. **Crash**. Done in code on 26 Dec 2026, waiting for the owner's verdict.
    - Floppier bodies with separate arms and legs.
    - Each delivery breaks in its own way: rice everywhere, rolling eggs, cake on faces, a hopping goldfish.
    - Better slow motion. Keep retry to one tap.
+   - **Scooter**, asked for by the owner on 26 Dec 2026: made in code (`scooter.js`), old Indian family scooter with painted art, chrome, turning wheels and handlebar. Waiting for the owner's verdict.
 3. **City** (the open town exists since 25 Dec 2026, code-made shapes)
    - Done in code on 26 Dec 2026: time of day with lamps, stains on walls and road, film posters, Hindi signs, wires, flags, rangolis, dust. Still open: textures on shutters, deeper potholes, monsoon, Blender buildings.
 4. **Autos and animals**
@@ -20,8 +21,8 @@ Finish one step, let the owner play it, then go on.
 
 ## Budgets, so it still opens fast from a link
 - Whole game under 8 MB download, first play under 5 MB.
-- Friends up to 6,000 triangles each (raised from 4,000 on 25 Dec 2026, agreed for Raju's rounder shapes, check on a real phone. Now 5,100 to 6,000 each, four files, 2.5 MB together), autos and cows 3,000, goats 1,500, deliveries and scooter 3,000 each.
-- Under 150 draw calls and 200,000 triangles on screen (now up to about 90 and 196,000 on a phone screen, shadows included, so new models must replace old ones, not add to them).
+- Friends up to 6,000 triangles each (raised from 4,000 on 25 Dec 2026, agreed for Raju's rounder shapes, check on a real phone. Now 5,100 to 6,000 each, four files, 2.5 MB together), autos and cows 3,000, goats 1,500, deliveries 3,000 each. The scooter has about 8,300, up to 12,000 with every upgrade, because the game is about it.
+- Under 150 draw calls and 200,000 triangles on screen (now up to about 70 and 196,000 on a phone screen, shadows included, so new models must replace old ones, not add to them).
 - Textures 1024 px or smaller, shared between objects. The sheet with all signs is 1024 x 2048.
 - These are starting targets. Check frame rate on a real mid-range Android phone, aim for 50+ fps.
 

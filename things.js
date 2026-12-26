@@ -1,4 +1,4 @@
-/* Models made in code: the six deliveries, the scooter, block people, animals and vehicles.
+/* Models made in code: the six deliveries, block people, animals and vehicles. The scooter is in scooter.js.
    Any of these can be replaced by a Blender .glb later. Keep the same size and facing (-z is forward). */
 import * as THREE from 'three';
 import { Build, rng } from './kit.js';
@@ -116,23 +116,6 @@ export function onlooker(b, R, x, z, colors = ['#e8257a', '#ff8a1c', '#fff6dc', 
 }
 
 /* ---------- Vehicles, animals and things on the road ---------- */
-const shiny = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#4a4a55' });
-// up: garage upgrades { engine, brakes, tyres, carrier, tank } 0 to 3, extras: list of looks. Every upgrade can be seen on the scooter.
-export function scooterMesh(body = '#00a39b', up = {}, extras = []) {
-  const b = new Build(), dark = '#22202b', tyre = .16 + (up.tyres || 0) * .035, rim = ['#d9d9d9', '#ffc21c', '#ff7a14', '#e8257a'][up.tyres || 0];
-  for (const z of [-1.05, .95]) { b.put('disc', dark, 0, .29, z, .58, tyre, .58, 0, 0, Math.PI / 2).put('disc', rim, 0, .29, z, .3, tyre + .02, .3, 0, 0, Math.PI / 2); if (up.brakes) b.put('disc', '#e8251a', 0, .29, z, .15 + up.brakes * .03, tyre + .05, .15 + up.brakes * .03, 0, 0, Math.PI / 2); }
-  for (let i = 0; i < (up.engine || 0); i++) b.put('cyl', '#e6edf0', .36, .3 + i * .13, .85, .11, 1.1, .11, Math.PI / 2).put('cyl', dark, .36, .3 + i * .13, 1.42, .08, .04, .08, Math.PI / 2);
-  for (let i = 0; i < (up.carrier || 0); i++) for (const s of [-1, 1]) b.put('cyl', i % 2 ? '#ffc21c' : '#ff7a14', s * .24, .66, 1.24 + i * .2, .1, .3, .1);
-  if (up.tank) b.box('#d8342a', -.42, .52, .72, .14, .2 + up.tank * .07, .3 + up.tank * .08).box('#fff6dc', -.5, .52, .72, .02, .08, .24);
-  if (extras.includes('garland')) for (let i = 0; i < 13; i++) { const q = i / 12 * Math.PI; b.put('gem', i % 2 ? '#ff8a1c' : '#ffc21c', Math.cos(q) * .36, 1.06 - Math.sin(q) * .5, -1.02 - Math.sin(q) * .08, .15, .15, .15); }
-  if (extras.includes('tassels')) for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.box(['#e8257a', '#ffc21c', '#00a39b', '#ff7a14'][i], s * (.4 + i * .025), .96 - i * .02, -.9 + (i - 1.5) * .05, .025, .3, .025, .35, 0, s * .3);
-  b.box(body, 0, .36, -.35, .46, .1, .95).box(body, 0, .72, -.86, .5, .8, .1, -.18).box(body, 0, .56, -1.06, .3, .12, .5);
-  b.box(body, 0, .56, .62, .5, .48, 1.15).put('ball', body, -.24, .52, .72, .28, .46, .9).put('ball', body, .24, .52, .72, .28, .46, .9);
-  b.box(dark, 0, .85, .45, .4, .12, 1.35).box(dark, 0, 1.12, -.92, .74, .06, .06).put('ball', '#fff3b8', 0, 1.02, -1.02, .24, .24, .16);
-  b.box('#c9c9c9', 0, .82, 1.45, .66, .06, .72).box('#ffc21c', 0, .5, 1.24, .34, .18, .04).box('#e8251a', 0, .68, 1.24, .2, .09, .04);
-  for (const s of [-1, 1]) b.box('#c9c9c9', s * .32, .87, 1.45, .03, .05, .72); b.box('#c9c9c9', 0, .87, 1.8, .66, .05, .03);
-  const m = b.mesh(true, shiny); m.half = new THREE.Vector3(.35, .55, 1.2); return m;
-}
 export function policeBike() { // rides after you when you do not stop. Two lamps on top take turns, see place() in game.js
   const g = new THREE.Group(), b = new Build(), d = '#22202b', w = '#f7f7f2'; for (const z of [-.8, .75]) b.put('disc', d, 0, .34, z, .68, .16, .68, 0, 0, Math.PI / 2).put('disc', '#c9c9c9', 0, .34, z, .36, .18, .36, 0, 0, Math.PI / 2);
   b.box(w, 0, .72, -.05, .34, .4, 1.1).box('#2d56b3', 0, .72, -.05, .36, .12, 1.12).box(d, 0, .96, .35, .32, .1, .8).box(w, 0, 1, -.72, .5, .5, .1, -.25).box(d, 0, 1.2, -.62, .74, .06, .06).box(w, -.3, .62, .72, .2, .36, .5).box(w, .3, .62, .72, .2, .36, .5).put('ball', '#fff3b8', 0, .98, -.8, .22, .22, .14); g.add(b.mesh());
