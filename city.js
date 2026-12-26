@@ -156,7 +156,7 @@ class Signs {
 /* ---------- Buildings. Local axes: +z faces the street, z = 0 is the shop front ---------- */
 // Each block has two meshes: b for the big shapes, d for small details that are only drawn nearby.
 class Block {
-  constructor() { this.b = new Build({ bend: warp }); this.d = new Build({ bend: warp }); this.s = new Signs(); }
+  constructor() { this.b = new Build({ bend: warp, tiers: true }); this.d = new Build({ bend: warp, tiers: true }); this.s = new Signs(); }
   at(x, y, z, ry = 0) { this.b.at(x, y, z, ry); this.d.at(x, y, z, ry); return this; }
   sign(i, x, y, z, w, h = w / 8) { this.s.add(this.b.base, signAt(i), x, y, z, w, h); }
   art(key, x, y, z, w, h, ry = 0, rx = 0) { this.s.add(this.b.base.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z)), ART[key], 0, 0, 0, w, h); } // rx -90 degrees lays it on the ground
@@ -213,8 +213,8 @@ function placeFront(K, R, w, place) { // shops you collect from and gates you de
   if (place.goods) {
     const h = 7.2; b.box(place.colors[0], 0, h / 2, -DEEP / 2, w - .1, h, DEEP).box(place.colors[1], 0, h, -DEEP / 2, w + .1, .36, DEEP + .3); shopFront(K, R, w, signNo(place.name), place.colors, place.goods);
     windows(K, R, w, 5.5, place.colors[1]);
-    const big = new Build({ bend: warp }), m = K.b.base; big.base.copy(m).multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, h + .18, -1.9), new THREE.Quaternion(), new THREE.Vector3(6, 6, 6)));
-    DRAW[place.key](big, true); for (const v of ['p', 'c']) b[v] = b[v].concat(big[v]); // the giant pot, pizza and so on: seen from streets away
+    const big = new Build({ bend: warp, tiers: true }), m = K.b.base; big.base.copy(m).multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, h + .18, -1.9), new THREE.Quaternion(), new THREE.Vector3(6, 6, 6)));
+    DRAW[place.key](big, true); for (const v of ['p', 'c', 's']) b[v] = b[v].concat(big[v]); // the giant pot, pizza and so on: seen from streets away
     return;
   }
   const [style, , name] = place.gate;
@@ -351,14 +351,14 @@ const cells = {
       const cx = P / 2, edge = (q, k) => { const u = Math.cos(q), v = Math.sin(q); return [cx + Math.sign(u) * Math.abs(u) ** .5 * LAKE.a * k, Math.sign(v) * Math.abs(v) ** .5 * LAKE.b * k]; }, n = 72;
       for (let i = 0; i < n; i++) {
         const p = edge(i / n * TAU, 1), q = edge((i + 1) / n * TAU, 1), s = edge(i / n * TAU, .955), t = edge((i + 1) / n * TAU, .955);
-        const out = v => { const kx = (P + ROADIN) / Math.max(1e-6, Math.abs(v[0] - cx)), kz = ROADIN / Math.max(1e-6, Math.abs(v[1])), k = Math.min(kx, kz); return [cx + (v[0] - cx) * k, v[1] * k]; };
+        const out = v => { const kx = (P / 2 + ROADIN) / Math.max(1e-6, Math.abs(v[0] - cx)), kz = ROADIN / Math.max(1e-6, Math.abs(v[1])), k = Math.min(kx, kz); return [cx + (v[0] - cx) * k, v[1] * k]; };
         const P0 = out(p), P1 = out(q);
         b.quad('#8cc063', [p[0], .03, p[1]], [q[0], .03, q[1]], [P1[0], .03, P1[1]], [P0[0], .03, P0[1]]);
         b.quad('#e9dcc0', [p[0], .2, p[1]], [p[0], .02, p[1]], [q[0], .02, q[1]], [q[0], .2, q[1]]).quad('#f6ecd4', [s[0], .2, s[1]], [t[0], .2, t[1]], [q[0], .2, q[1]], [p[0], .2, p[1]]).quad('#b9a888', [s[0], .2, s[1]], [s[0], -.6, s[1]], [t[0], -.6, t[1]], [t[0], .2, t[1]]);
         b.quad('#33a5ca', [cx, -.32, 0], [t[0], -.32, t[1]], [s[0], -.32, s[1]], [s[0], -.32, s[1]]);
       }
       // corners the fan above cannot reach
-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + sx * (P + ROADIN), z = sz * ROADIN; b.quad('#8cc063', ...(sx * sz > 0 ? [[x - sx * 9, .028, z], [x, .028, z], [x, .028, z - sz * 9], [x - sx * 9, .028, z - sz * 9]] : [[x, .028, z], [x - sx * 9, .028, z], [x - sx * 9, .028, z - sz * 9], [x, .028, z - sz * 9]])); }
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + sx * (P / 2 + ROADIN), z = sz * ROADIN; b.quad('#8cc063', ...(sx * sz > 0 ? [[x - sx * 9, .028, z], [x, .028, z], [x, .028, z - sz * 9], [x - sx * 9, .028, z - sz * 9]] : [[x, .028, z], [x - sx * 9, .028, z], [x - sx * 9, .028, z - sz * 9], [x, .028, z - sz * 9]])); }
     }
     for (let i = 0; i < 5; i++) tree(K, R, (i - 2) * 9 + R() * 2, -IN + 1.2 + R(), true, .9);
     if (c == 2) { // boat club
@@ -450,8 +450,10 @@ function outside(K, R, k, side) { // k: segment number along the edge
 export const group = new THREE.Group(), parts = []; // parts: { x, z, detail } for hiding far away details
 export { FOLK, LAKE };
 function finishBlock(K, x, z) {
-  const g = new THREE.Group(), main = K.b.mesh(true, WALL), detail = K.d.p.length ? K.d.mesh(false, WALL) : null; g.add(main); if (detail) g.add(detail); if (K.s.p.length) g.add(K.s.mesh());
-  group.add(g); const w = warp(x, z); parts.push({ x: w[0], z: w[1], g, detail });
+  const g = new THREE.Group(), main = K.b.tiers([.3, .6], true, WALL), detail = K.d.p.length ? K.d.tiers([.2, .3], false, WALL) : null;
+  main.onBeforeShadow = () => draw(main, 1); main.onAfterShadow = () => draw(main, main.userData.now); // small things throw no shadow
+  g.add(main); if (detail) g.add(detail); if (K.s.p.length) g.add(K.s.mesh());
+  group.add(g); const w = warp(x, z); parts.push({ x: w[0], z: w[1], g, main, detail });
 }
 function ground() {
   const b = new Build({ bend: warp }), E = HALF + ROAD, R = rng(77);
@@ -484,7 +486,8 @@ export function* build() {
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const K = new Block(), R = rng(r * 131 + c * 17 + 5), kind = MAP[r][c]; cells[kind] ? cells[kind](K, R, c, r) : builtCell(K, R, c, r, kind); const Q = rng(r * 57 + c * 311 + 3); if (c == RAIL.c) { crossingSigns(K, r); if (r == N - 1) crossingSigns(K, N); } alongStreet(K, Q, c, r, 1); alongStreet(K, Q, c, r, 2); if (c == N - 1) alongStreet(K, Q, N, r, 2); if (r == N - 1) alongStreet(K, Q, c, N, 1); finishBlock(K, ...cellMid(c, r)); yield ++n / total; }
   for (const side of 'nsew') for (let k = 0; k < N; k++) { const K = new Block(), [ox, oz] = SIDE[side], t = (k + .5) * P - HALF, R = rng(k * 7 + side.charCodeAt(0)); outside(K, R, k, side); finishBlock(K, ox ? ox * (HALF + 20) : t, ox ? t : oz * (HALF + 20)); yield ++n / total; }
 }
-export function cull(x, z) { for (const p of parts) { const d = Math.hypot(p.x - x, p.z - z); p.g.visible = d < 195; if (p.detail) p.detail.visible = d < 84; if (p.g.visible) for (const m of p.g.children) m.renderOrder = 1 + (d / 15 | 0); } } // near blocks are drawn first, so what they hide costs nothing }
+const draw = (m, n) => m.geometry.setDrawRange(0, m.userData.show[n]);
+export function cull(x, z) { for (const p of parts) { const d = Math.hypot(p.x - x, p.z - z); p.g.visible = d < 195; p.main.castShadow = d < 78; draw(p.main, p.main.userData.now = d < 62 ? 0 : d < 115 ? 1 : 2); if (p.detail) { p.detail.visible = d < 84; draw(p.detail, d < 45 ? 0 : d < 62 ? 1 : 2); } if (p.g.visible) for (const m of p.g.children) m.renderOrder = 1 + (d / 15 | 0); } } // near blocks are drawn first, so what they hide costs nothing }
 
 /* ---------- Map picture: 2 dots per metre, north up ---------- */
 export const PIC = 2, SPAN = 2 * (HALF + 34); // metres across

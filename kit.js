@@ -58,7 +58,8 @@ const rgb = c => { let k = COL.get(c); if (!k) COL.set(c, k = new THREE.Color(c)
 // Joins many coloured shapes into one mesh, so each object costs one draw call.
 // bend: moves every point (x, z), see warp() in city.js. smooth: rounded shading, for food and other small things.
 export class Build {
-  constructor({ bend, smooth } = {}) { this.p = []; this.c = []; this.n = smooth ? [] : null; this.base = new THREE.Matrix4(); this.bend = bend; }
+  constructor({ bend, smooth, tiers } = {}) { this.s = tiers ? [] : null; // tiers: remembers how big every shape is, see tiers()
+    this.p = []; this.c = []; this.n = smooth ? [] : null; this.base = new THREE.Matrix4(); this.bend = bend; }
   at(x, y, z, ry = 0, scale = 1) { this.base.makeRotationY(ry).scale(S.set(scale, scale, scale)).setPosition(x, y, z); return this; }
   point(x, y, z, c, n) { if (this.bend) [x, z] = this.bend(x, z); this.p.push(x, y, z); this.c.push(c.r, c.g, c.b); if (this.n) this.n.push(n.x, n.y, n.z); }
   put(shape, color, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
@@ -68,8 +69,9 @@ export class Build {
       V.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(M); if (this.n) W.set(s.n[i], s.n[i + 1], s.n[i + 2]).applyMatrix3(NM).normalize();
       this.point(V.x, V.y, V.z, c, W);
     }
-    return this;
+    return this.size(Math.max(sx, sy, sz));
   }
+  size(v) { if (this.s) { const e = this.base.elements, k = Math.hypot(e[0], e[1], e[2]); while (this.s.length < this.p.length / 9) this.s.push(v * k); } return this; }
   // On bent streets a long wall is built from short pieces, so it curves with everything stuck on it
   long(shape, c, x, y, z, sx, sy, sz, ...turn) {
     const n = this.bend && !turn.some(Boolean) ? Math.ceil(Math.max(sx, sz) / 7) : 1, wide = sx >= sz;
@@ -78,7 +80,7 @@ export class Build {
   }
   box(...a) { return this.long('box', ...a); }
   slab(...a) { return this.long('slab', ...a); }
-  quad(color, a, b, c, d) { const k = rgb(color); W.set(0, 1, 0); for (const q of [a, b, c, a, c, d]) { V.set(q[0], q[1], q[2]).applyMatrix4(this.base); this.point(V.x, V.y, V.z, k, W); } return this; }
+  quad(color, a, b, c, d) { const k = rgb(color); W.set(0, 1, 0); for (const q of [a, b, c, a, c, d]) { V.set(q[0], q[1], q[2]).applyMatrix4(this.base); this.point(V.x, V.y, V.z, k, W); } return this.size(99); }
   // Flat rectangle on the ground, cut into pieces so it can follow the bend
   floor(color, x0, x1, z0, z1, y, step = 8, other = color) {
     const nx = Math.max(1, Math.ceil((x1 - x0) / step - 1e-6)), nz = Math.max(1, Math.ceil((z1 - z0) / step - 1e-6));
@@ -102,7 +104,14 @@ export class Build {
         if (a[0] > 1e-5) { dot(a, lo, k); dot(b, hi, k + 1); dot(a, lo, k + 1); }
       }
     }
-    return this;
+    return this.size(99);
+  }
+  // Puts big shapes first and the smallest last. Then a far away mesh can leave out what nobody could see: draw() in city.js.
+  // limits: sizes in metres, small to big. The mesh remembers how many points to draw for each
+  tiers(limits) {
+    const n = this.s.length, order = [...Array(n).keys()], tier = this.s.map(v => limits.filter(l => v >= l).length), p = [], c = []; order.sort((a, b) => tier[b] - tier[a] || a - b);
+    for (const t of order) for (let i = t * 9; i < t * 9 + 9; i++) { p.push(this.p[i]); c.push(this.c[i]); } this.p = p; this.c = c;
+    const m = this.mesh(...[...arguments].slice(1)); m.userData.show = [Infinity, ...limits.map((_, k) => tier.filter(v => v > k).length * 3)]; return m;
   }
   get triangles() { return this.p.length / 9; }
   mesh(cast = true, material = mat) {

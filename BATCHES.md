@@ -6,8 +6,8 @@ Agreed with the owner on 26 Dec 2026. One batch at a time: build it, test it, sh
 1. **Music.** Live since 26 Dec 2026, not yet judged by the owner. A tabla and brass band that speeds up when you do, with its own on and off button.
 2. **Friends' skills.** Live since 26 Dec 2026, not yet judged by the owner. Pinky haggles, Chotu warns, Bunty holds the food.
 3. **Reasons to play again.** Live since 26 Dec 2026, not yet judged by the owner. Special orders by phone: wedding cake, TV for the final, kulfi. Today's challenge: three orders and one rule, the same for everybody, with a score to share. No server.
-4. **Street trouble.** Built, waiting for the owner to play. A railway through the town with gates that close, and rival riders who race you to the door.
-5. **Autos and animals.** Turning wheels, walking legs, tails and ears. New models must replace old ones, there is no room for more triangles.
+4. **Street trouble.** Live since 26 Dec 2026, not yet judged by the owner. A railway through the town with gates that close, and rival riders who race you to the door.
+5. **Autos and animals.** Built, waiting for the owner to play. New autos with turning wheels, a driver, guests and painted backs. Cows that chew, swing their tails and look at you. Goats that walk, run and wear old sweaters. Cows still stand still, as before: walking cows would change how hard the streets are, ask the owner first.
 6. **Festivals.** Holi, Diwali, Ganpati and weddings.
 
 ## From the video about better graphics
